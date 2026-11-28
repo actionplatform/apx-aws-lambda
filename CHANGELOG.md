@@ -1,3 +1,11 @@
+## v1.5.1 — 2026-11-28
+
+### Bug Fixes
+- **naming:** a connected account's stack is fitted to 60 characters so the template's `<stack>-api` function stays within Lambda's 64; the prefix comes from the platform's `aws_prefix` (53 at most, always `ap-<org>-`), so the session tag still scopes every resource. A longer name is cut and ends in 6 hex chars of the full name's sha256, the same on every deploy, rollback and delete; names that already fit do not change (#66)
+
+### Upgrade notes
+- Requires action-platform 0.46.1.
+
 ## v1.5.0 — 2026-11-28
 
 ### Features
