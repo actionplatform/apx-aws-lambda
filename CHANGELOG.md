@@ -1,3 +1,8 @@
+## v1.5.0 — 2026-11-28
+
+### Features
+- **connection:** `check_connection` assumes the connected account's deploy role with the organization's own OIDC token, as a deploy does, and asks who it is; a refused trust policy is `unauthorized` and the token's subject and session-tag prefix come back as facts (#65)
+
 ## v1.4.0 — 2026-11-28
 
 ### Features
