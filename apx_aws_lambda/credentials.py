@@ -82,6 +82,13 @@ def assume_role(
                 "Deploy from the platform, or log in with `action-platform login`."
             ) from e
 
+    return exchange(token, role_arn, session_name, region)
+
+
+def exchange(
+    token: str, role_arn: str, session_name: str, region: str | None
+) -> dict[str, str]:
+    """`token` traded at STS for temporary credentials of `role_arn`."""
     data = shell.aws(
         "sts",
         "assume-role-with-web-identity",

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from action_platform.abc import Option, Plugin, Surface
+from action_platform.abc import ConnectionCheck, Option, Options, Plugin, Surface
 
-from apx_aws_lambda import cli
+from apx_aws_lambda import cli, connection
 from apx_aws_lambda.tools import register_tools
 
 CLOUDSHELL = "https://console.aws.amazon.com/cloudshell/home?region=us-east-1"
@@ -67,3 +68,8 @@ class AwsLambdaPlugin(Plugin):
 
         if surface.cli is not None:
             surface.cli.add_typer(cli.app, name="aws-lambda")
+
+    def check_connection(
+        self, options: Options, identity: Callable[[str], str] | None = None
+    ) -> ConnectionCheck:
+        return connection.check(options, identity)
