@@ -646,6 +646,69 @@ class ConnectedAccountTest(unittest.TestCase):
             "ap-acme-shop-orders-production",
         )
 
+    def test_a_long_app_deploys_names_that_fit_and_share_its_prefix(self):
+        ctx = self.ctx("actionplatform-playground/playground-web/web-python-flask")
+        ctx.stage = "test"
+        prefix = "ap-actionplatform-playground-playground-web-we-3b2cd3"
+
+        with self.patched():
+            LambdaTarget().deploy(ctx)
+
+        deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
+        stack = deploy[deploy.index("--stack-name") + 1]
+        spec = LambdaTarget().spec(ctx)
+        self.assertEqual(stack, f"{prefix}-test")
+        self.assertEqual(spec.function, f"{prefix}-test-api")
+        self.assertLessEqual(len(spec.function), 64)
+        self.assertIn(
+            f"RolePath=/action-platform/{prefix}/",
+            deploy[deploy.index("--parameter-overrides") + 1],
+        )
+        self.assertIn(
+            f"action-platform:prefix={prefix}", deploy[deploy.index("--tags") + 1]
+        )
+
+    def test_the_function_name_fits_at_below_and_above_the_limit(self):
+        head = "ap-acme-shop-"
+        cases = {
+            "below": ("a" * (53 - len(head)), "dev"),
+            "at": ("a" * (53 - len(head)), "s" * (60 - 54)),
+            "above": ("a" * (53 - len(head)), "s" * (60 - 53)),
+            "long scope": ("orders", "s" * 80),
+        }
+        specs = {}
+
+        for name, (app, scope) in cases.items():
+            ctx = self.ctx(f"acme/shop/{app}")
+            ctx.stage = scope
+            specs[name] = LambdaTarget().spec(ctx)
+
+        self.assertEqual(specs["below"].stack, f"{head}{'a' * 40}-dev")
+        self.assertEqual(specs["at"].stack, f"{head}{'a' * 40}-ssssss")
+        self.assertEqual(len(specs["at"].function), 64)
+        self.assertEqual(len(specs["above"].function), 64)
+        self.assertNotIn("sssssss", specs["above"].stack)
+
+        for spec in specs.values():
+            self.assertLessEqual(len(spec.function), 64)
+            self.assertTrue(spec.stack.startswith(f"{spec.connected.prefix}-"))
+
+    def test_rollback_and_delete_reach_the_stack_the_deploy_named(self):
+        ctx = self.ctx("actionplatform-playground/playground-web/web-python-flask")
+        ctx.stage = "test"
+        stack = "ap-actionplatform-playground-playground-web-we-3b2cd3-test"
+
+        with self.patched():
+            LambdaTarget().rollback(ctx)
+            LambdaTarget().delete(ctx)
+
+        rollback = next(
+            c for c in self.calls if c[1:3] == ["cloudformation", "rollback-stack"]
+        )
+        delete = next(c for c in self.calls if c[:2] == ["sam", "delete"])
+        self.assertEqual(rollback[rollback.index("--stack-name") + 1], stack)
+        self.assertEqual(delete[delete.index("--stack-name") + 1], stack)
+
     def test_readiness_simulates_with_the_session_tag_and_the_boundary(self):
         with self.patched():
             checks = {c.id: c for c in LambdaTarget().readiness(self.ctx())}
