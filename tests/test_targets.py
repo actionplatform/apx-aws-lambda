@@ -873,3 +873,106 @@ class PartsTest(unittest.TestCase):
 
         self.assertTrue(result.ok)
         self.assertEqual(recorded.done, ["build", "deploy"])
+
+
+def sample_token(sub="org:acme:project:check:app:connection"):
+    import base64
+
+    def part(data):
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+
+    payload = {
+        "sub": sub,
+        "https://aws.amazon.com/tags": {
+            "principal_tags": {"action-platform:prefix": ["ap-acme-check-connection"]}
+        },
+    }
+
+    return f"{part({'alg': 'RS256'})}.{part(payload)}.sig"
+
+
+class CheckConnectionTest(unittest.TestCase):
+    def check(self, role_arn, run, identity="default"):
+        from action_platform.plugins.options import Options
+
+        class Stored(Options):
+            slug = "aws-lambda"
+
+            def get(self, key, default=None):
+                return {"role_arn": role_arn}.get(key, default) if role_arn else default
+
+            def set(self, key, value):
+                pass
+
+            def delete(self, key):
+                pass
+
+            def all(self):
+                return {}
+
+        token = sample_token()
+        minted = (lambda aud: token) if identity == "default" else identity
+
+        with mock.patch.multiple(
+            shell, run=run, require=lambda t, h: [f"/usr/bin/{t}"]
+        ):
+            return AwsLambdaPlugin().check_connection(Stored(), minted)
+
+    def test_an_account_that_is_not_connected_says_so(self):
+        got = self.check("", lambda *a, **k: "{}")
+
+        self.assertEqual(got.status, "not_configured")
+
+    def test_without_a_signer_it_is_an_error(self):
+        got = self.check("123456789012", lambda *a, **k: "{}", identity=None)
+
+        self.assertEqual(got.status, "error")
+
+    def test_the_deploy_role_is_assumed_with_the_organizations_token(self):
+        calls = []
+
+        def run(args, cwd=None, env=None):
+            calls.append((args[1:3], env))
+            if args[1:3] == ["sts", "assume-role-with-web-identity"]:
+                return json.dumps(
+                    {
+                        "Credentials": {
+                            "AccessKeyId": "AKIA",
+                            "SecretAccessKey": "s",
+                            "SessionToken": "t",
+                        }
+                    }
+                )
+            return json.dumps(
+                {"Arn": "arn:aws:sts::123456789012:assumed-role/ActionPlatformDeploy/x"}
+            )
+
+        got = self.check("123456789012", run)
+
+        self.assertEqual(got.status, "connected")
+        self.assertEqual(
+            got.facts["role"],
+            "arn:aws:iam::123456789012:role/action-platform/ActionPlatformDeploy",
+        )
+        self.assertEqual(got.facts["subject"], "org:acme:project:check:app:connection")
+        self.assertEqual(got.facts["prefix"], "ap-acme-check-connection")
+        self.assertIn("assumed-role/ActionPlatformDeploy", got.facts["arn"])
+        self.assertEqual(calls[1][1]["AWS_ACCESS_KEY_ID"], "AKIA")
+
+    def test_a_trust_policy_that_refuses_the_organization_is_unauthorized(self):
+        def run(args, cwd=None, env=None):
+            raise DeployError(
+                "sts assume-role-with-web-identity failed: An error occurred (AccessDenied) when calling the AssumeRoleWithWebIdentity operation: Not authorized to perform sts:AssumeRoleWithWebIdentity"
+            )
+
+        got = self.check("arn:aws:iam::123456789012:role/deploy", run)
+
+        self.assertEqual(got.status, "unauthorized")
+        self.assertIn("AccessDenied", got.detail)
+        self.assertEqual(got.facts["prefix"], "ap-acme-check-connection")
+
+    def test_any_other_failure_is_an_error(self):
+        def run(args, cwd=None, env=None):
+            raise DeployError("sts failed: Could not connect to the endpoint URL")
+
+        self.assertEqual(self.check("123456789012", run).status, "error")
