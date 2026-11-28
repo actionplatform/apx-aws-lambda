@@ -158,12 +158,12 @@ class PermissionsCheck(Readiness):
             ),
             (
                 ["lambda:CreateFunction", "lambda:UpdateFunctionCode"],
-                [f"arn:aws:lambda:{region}:{account}:function:{stack}-ApiFunction"],
+                [f"arn:aws:lambda:{region}:{account}:function:{spec.function}"],
             ),
             (
                 ["logs:CreateLogGroup"],
                 [
-                    f"arn:aws:logs:{region}:{account}:log-group:/aws/lambda/{stack}-ApiFunction"
+                    f"arn:aws:logs:{region}:{account}:log-group:/aws/lambda/{spec.function}"
                 ],
             ),
         ]

@@ -11,9 +11,13 @@ from typing import Any
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
+from action_platform.core.naming import aws_prefix, fit
 
 BOUNDARY = "policy/action-platform/ActionPlatformAppBoundary"
 PREFIX_TAG = "action-platform:prefix"
+FUNCTION_MAX = 64
+FUNCTION_SUFFIX = "-api"
+STACK_MAX = FUNCTION_MAX - len(FUNCTION_SUFFIX)
 
 
 @dataclass(frozen=True)
@@ -94,9 +98,9 @@ class Spec:
 
     @property
     def stack(self) -> str:
-        """`<prefix>-<scope>` for a connected account — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
+        """`<prefix>-<scope>` for a connected account, fitted so the template's `<stack>-api` function stays within Lambda's 64 — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
         if self.connected:
-            return f"{self.connected.prefix}-{self.scope or 'dev'}"
+            return fit(self.connected.prefix, f"-{self.scope or 'dev'}", STACK_MAX)
 
         stack = self.params.get("stack_name")
 
@@ -144,7 +148,7 @@ class Spec:
 
     @property
     def function(self) -> str:
-        return f"{self.stack}-api"
+        return f"{self.stack}{FUNCTION_SUFFIX}"
 
     @property
     def template(self) -> Path:
@@ -185,4 +189,4 @@ def _connected(ctx: Context, options: Options) -> Connected | None:
             f"the organization's AWS account is connected, but the app is not known as <org>/<project>/<app> (got {app!r}): deploy from the platform"
         )
 
-    return Connected(role=role, prefix="ap-" + "-".join(parts))
+    return Connected(role=role, prefix=aws_prefix(*parts))
