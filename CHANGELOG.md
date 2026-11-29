@@ -1,3 +1,11 @@
+## v1.7.0 — 2026-11-29
+
+### Features
+- **overlay:** PHP, Rust and C# web apps deploy on Lambda: index.json and the overlay list php, rust and csharp, and template.yaml runs them on `provided.al2023` with `Handler: bootstrap` behind the Lambda Web Adapter extension, like Go. `ap-build package` from images-base 0.4.0 writes the `bootstrap`: PHP ships the app, its production `vendor/` and a static PHP CLI behind `php -S`, Rust one static musl binary, C# a self-contained `dotnet publish` (#83)
+
+### Upgrade notes
+- The worker that runs `sam build` needs ap-build 0.4.0 with cargo, cargo-zigbuild and the .NET SDK for Rust and C#.
+
 ## v1.6.1 — 2026-11-29
 
 ### Bug Fixes
