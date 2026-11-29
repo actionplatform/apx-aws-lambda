@@ -70,13 +70,40 @@ class LambdaOperations(TargetOperations):
             spec = self.target.spec(ctx.deploy)
             access = self.target.credentials(ctx.deploy, spec).access(spec)
             emit(f"function {spec.function} in {spec.region or 'the default region'}")
-            result = step(ctx, spec, self.target.parts(spec, access))
+            parts = self.target.parts(spec, access)
+            result = step(ctx, spec, parts)
+
+            if result.ok and step.__name__ in MOVES and spec.takes_alias:
+                self._observe(ctx, parts, result)
         except DeployError as e:
             result = OperationResult(False, str(e)[-500:])
 
         emit(("ok: " if result.ok else "failed: ") + result.detail)
 
         return result
+
+    def _observe(self, ctx: OperationContext, parts, result: OperationResult) -> None:
+        try:
+            now = parts.alias.read()
+        except DeployError:
+            return
+
+        new = str(
+            result.data.get("rolled_back_from")
+            or result.data.get("new_version")
+            or ctx.data.get("new_version")
+            or ctx.external_ref
+            or self._new(ctx, now)
+        )
+        previous = result.data.get("previous_version") or ctx.data.get(
+            "previous_version"
+        )
+        result.data["traffic"] = split(now, new, previous)
+        emit(
+            f"traffic: {result.data['traffic']['new_percent']}% on {new}, "
+            f"{result.data['traffic']['current_percent']}% on "
+            f"{result.data['traffic']['current_version'] or 'nothing else'}"
+        )
 
     def _weighted(self, spec) -> None:
         if not spec.takes_alias:
@@ -310,3 +337,31 @@ class LambdaOperations(TargetOperations):
             return str(known)
 
         return now["version"] if now["version"] != new else None
+
+
+MOVES = ("_deploy_new", "_shift", "_replace", "_retire_old", "_rollback", "_status")
+
+
+def split(now: dict, new: str, previous: str | None = None) -> dict:
+    """What the `live` alias serves, as the share of `new` and of the version beside it."""
+    primary, weights = (
+        str(now["version"]),
+        {str(k): float(v) for k, v in (now.get("weights") or {}).items()},
+    )
+
+    if new == primary:
+        beside = next(iter(weights), None)
+        share = round(100 - sum(weights.values()) * 100)
+        current = beside or (str(previous) if previous and previous != new else None)
+    else:
+        share = round(weights.get(new, 0) * 100)
+        current = primary
+
+    share = max(0, min(100, share))
+
+    return {
+        "current_version": current,
+        "new_version": new,
+        "current_percent": 100 - share if current else 0,
+        "new_percent": share,
+    }
