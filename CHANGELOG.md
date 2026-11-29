@@ -36,6 +36,11 @@
 
 # Changelog
 
+## v1.6.0 — 2026-11-29
+
+### Features
+- **readiness:** samconfig.toml and template.yaml are read through `ctx.files` when the context has it, so on the platform readiness reads the release through the code host instead of downloading it; `sam validate --lint` runs on template.yaml alone when the repository is not on disk. Older action-platform reads `ctx.repo_root` as before (#78)
+
 ## v1.3.0 — 2026-09-27
 
 ### Features
