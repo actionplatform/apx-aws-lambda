@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from action_platform.abc import TargetOperations
 from action_platform.core.exception import DeployError
 from action_platform.core.rollout.operations import OperationContext, OperationResult
-from action_platform.logging import emit
+from action_platform.runtime.logging import emit
 
 from apx_aws_lambda.checks import ALIAS_FIX, NO_ALIAS
 from apx_aws_lambda.stack import outputs_of, url_of

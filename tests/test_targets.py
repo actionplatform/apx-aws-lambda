@@ -963,13 +963,13 @@ class ShellStreamsSamTest(unittest.TestCase):
 
     def test_sam_output_reaches_the_log_sink_line_by_line(self):
         from action_platform.core.process import Completed
-        from action_platform.logging import capture
+        from action_platform.runtime.logging import capture
 
         seen: list[str] = []
 
         def fake_stream(args, cwd=None, env=None, tail=60):
             for line in ("Building", "Build Succeeded"):
-                from action_platform.logging import emit
+                from action_platform.runtime.logging import emit
 
                 emit(line)
 

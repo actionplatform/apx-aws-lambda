@@ -13,7 +13,7 @@ from typing import Any
 
 from action_platform.core.exception import DeployError
 from action_platform.core.process import stream
-from action_platform.logging import emit
+from action_platform.runtime.logging import emit
 
 MODULES = {"aws": "awscli", "sam": "samcli"}
 STREAMED = ("sam", "ap-build")
