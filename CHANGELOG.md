@@ -1,3 +1,8 @@
+## v1.9.0 — 2026-11-29
+
+### Features
+- **strategies:** after a successful `deploy_new`, `shift`, `replace`, `retire_old`, `rollback` or `status`, the operation reads the `live` alias and returns the split it serves as `data.traffic` (`current_version`, `new_version`, `current_percent`, `new_percent`). The platform shows it as the deployment's observed traffic, and the step log gets a `traffic: 10% on 2, 90% on 1` line. Only templates that publish the alias are read; a failed read never fails the step (#96)
+
 ## v1.8.0 — 2026-11-29
 
 ### Features
