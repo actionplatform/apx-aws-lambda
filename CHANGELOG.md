@@ -1,3 +1,8 @@
+## v1.10.2 — 2026-11-29
+
+### Bug Fixes
+- logging is imported from `action_platform.runtime.logging`, the supported path; `action_platform.logging` is removed in the next action-platform minor
+
 ## v1.10.1 — 2026-11-29
 
 ### Bug Fixes
