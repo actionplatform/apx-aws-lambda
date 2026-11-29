@@ -1,3 +1,8 @@
+## v1.10.1 — 2026-11-29
+
+### Bug Fixes
+- **operations:** `deploy_new` adds `first_deploy: true` to its data when there was no `live` alias yet and it is created on the new version, so the platform can tell a first deploy from a redeploy of the same code; a redeploy and a normal deploy beside an older version carry no `first_deploy` (#108)
+
 ## v1.10.0 — 2026-11-29
 
 ### Features
