@@ -9,6 +9,7 @@ from apx_aws_lambda.naming import (
     Limit,
     Prefix,
     prefix_for,
+    scoped,
     stack_name,
     within,
 )
@@ -108,6 +109,17 @@ class StackNameTest(unittest.TestCase):
 
         self.assertEqual(stack_name(prefix, "s" * 30), stack_name(prefix, "s" * 30))
         self.assertLessEqual(len(stack_name(prefix, "s" * 30)), 60)
+
+
+class ScopedTest(unittest.TestCase):
+    def test_the_scope_follows_the_prefix_whole_within_the_given_limits(self):
+        self.assertEqual(
+            scoped(Prefix("ap-acme-web"), "production", (Limit("x", 22),)),
+            "ap-acme-web-production",
+        )
+
+        with self.assertRaises(DeployError):
+            scoped(Prefix("ap-acme-web"), "production", (Limit("x", 21),))
 
 
 class WithinTest(unittest.TestCase):

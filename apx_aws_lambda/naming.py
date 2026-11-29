@@ -93,9 +93,14 @@ def within(name: str, limits: Iterable[Limit]) -> str:
     return name
 
 
+def scoped(prefix: Prefix, scope: str, limits: Iterable[Limit]) -> str:
+    """`<prefix>-<scope>`, whole, within `limits`."""
+    return within(f"{prefix.value}-{scope}", limits)
+
+
 def stack_name(prefix: Prefix, scope: str) -> str:
-    """`<prefix>-<scope>` whole within every Lambda overlay limit; a stack made before keeps its fitted name."""
+    """`<prefix>-<scope>` within every Lambda overlay limit; a stack made before keeps its fitted name."""
     if prefix.legacy:
         return fit(prefix.value, f"-{scope}", LEGACY_STACK_MAX)
 
-    return within(f"{prefix.value}-{scope}", LAMBDA_LIMITS)
+    return scoped(prefix, scope, LAMBDA_LIMITS)
