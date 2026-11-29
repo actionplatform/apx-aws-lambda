@@ -1,3 +1,8 @@
+## v1.5.2 — 2026-11-28
+
+### Documentation
+- **readme:** the README leads with what the plugin does, how to install it and where it fits in Action Platform (#74)
+
 ## v1.5.1 — 2026-11-28
 
 ### Bug Fixes
