@@ -1,6 +1,35 @@
-# apx-aws-lambda
+<p align="center">
+  <img src="https://raw.githubusercontent.com/actionplatform/action-platform/master/docs/assets/icon.svg" alt="Action Platform" width="120">
+</p>
 
-AWS Lambda for [Action Platform](https://github.com/actionplatform/action-platform): the `aws/lambda` deploy target (SAM), its overlay, read-only tools and commands, and an IAM-only **connect stack** for your AWS account so that no AWS key ever lives on the platform, on a machine or in a repository — and nothing of ours runs in the account. `apx-` is the prefix every Action Platform extension carries.
+<h1 align="center">apx-aws-lambda</h1>
+
+<p align="center">
+  <strong>Deploy to AWS Lambda from Action Platform with no AWS key anywhere.</strong>
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/apx-aws-lambda/"><img alt="PyPI" src="https://img.shields.io/pypi/v/apx-aws-lambda?style=flat-square&logo=pypi&logoColor=white&color=2ea44f"></a>
+  <a href="https://github.com/actionplatform/apx-aws-lambda/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/actionplatform/apx-aws-lambda?style=flat-square&logo=github&color=2ea44f"></a>
+  <a href="https://github.com/actionplatform/apx-aws-lambda/actions/workflows/code-quality.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/actionplatform/apx-aws-lambda/code-quality.yml?branch=master&style=flat-square&label=ci"></a>
+  <a href="https://github.com/actionplatform/apx-aws-lambda/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/pypi/l/apx-aws-lambda?style=flat-square&color=blue"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-%E2%89%A53.11-3776ab?style=flat-square&logo=python&logoColor=white">
+</p>
+
+---
+
+Deploying to AWS usually means a long-lived access key in a CI secret, or a role wired by hand for every repository. **apx-aws-lambda** is the [Action Platform](https://github.com/actionplatform/action-platform) plugin that removes the key: AWS itself trusts the platform's OIDC tokens through an IAM-only **connect stack** in your account, so that no AWS key ever lives on the platform, on a machine or in a repository — and nothing of ours runs in the account. `apx-` is the prefix every Action Platform extension carries.
+
+## What you get
+
+- **The `aws/lambda` deploy target (SAM).** `deploy`, `rollback`, `diagnose` and `destroy` for a project, with every line `sam` prints streamed to the platform's run log.
+- **One overlay for every language.** `template.yaml`, `samconfig.toml`, a one-line `Makefile`, `requirements/` (IAM examples) and an optional `.github/workflows/deploy.yml`. The Lambda Web Adapter layer runs the project as an HTTP server on `$PORT`, so every `web/*` template of the official repository deploys.
+- **Keyless credentials.** A connected account (the connect stack), a role of your own through OIDC, or the AWS CLI's own chain. The token's session tag keeps each deploy inside its app, and a permissions boundary caps every execution role.
+- **Readiness before anything is built.** The platform checks credentials, stack state, the deploy role's permissions (simulated with `iam:SimulatePrincipalPolicy`) and `sam validate --lint` after every release, and refuses a blocked deploy unless forced.
+- **Deployment strategies.** `recreate`, `canary`, `blue_green` and `rolling` (as linear) on Lambda versions and the alias `live`'s weighted routing, with CloudWatch health checks.
+- **Read-only tools.** `aws_lambda_stacks` and `aws_lambda_functions` for MCP, and `action-platform aws-lambda connect|stacks|functions` for the terminal.
+
+## Install
 
 ```bash
 action-platform plugin install aws-lambda
@@ -9,6 +38,8 @@ action-platform deploy --dry-run            # preflight: credentials, sam valida
 action-platform deploy                      # sam build + sam deploy --config-env <stage>
 action-platform diagnose
 ```
+
+On a hosted platform an instance owner installs the plugin first, under Admin → Plugins. Requires `action-platform` 0.32.0 or newer; the [Requirements](#requirements) section lists the rest.
 
 ## Contents
 
@@ -23,6 +54,9 @@ action-platform diagnose
 - [Tools and commands](#tools-and-commands)
 - [Requirements](#requirements)
 - [Development](#development)
+- [How it fits in Action Platform](#how-it-fits-in-action-platform)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## What the plugin does
 
@@ -206,3 +240,15 @@ The tests fake `aws` and `sam`; nothing reaches AWS.
 | `checks.py` | `Readiness`: one class per check |
 | `shell.py` | running `aws` and `sam`, streaming `sam`'s output to the job log |
 | `tools.py`, `cli.py` | read-only views for MCP and the terminal; `connect` |
+
+## How it fits in Action Platform
+
+[Action Platform](https://github.com/actionplatform/action-platform) turns scaffold, CI, versioning and deploy into one set of verbs — `init`, `release`, `readiness`, `deploy`, `rollback`, `diagnose` — on a CLI, a web app and an MCP server. Everything cloud-specific is a plugin: this one is the `aws/lambda` deploy target behind the core's `deploy` / `rollback` / `diagnose`, and the platform runs its readiness checks after every release. The plugin is listed in [plugins-index](https://github.com/actionplatform/plugins-index); [apx-example](https://github.com/actionplatform/apx-example) is the template for writing another one.
+
+## Contributing
+
+Git-flow branches (`<kind>/<issue>-slug`), Conventional Commits and one pull request per change, as in the [main repository's guide](https://github.com/actionplatform/action-platform/blob/master/CONTRIBUTING.md). See [Development](#development) for the test setup.
+
+## License
+
+Apache 2.0 — see [LICENSE](LICENSE).
