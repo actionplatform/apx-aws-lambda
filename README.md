@@ -104,7 +104,7 @@ Without the button, the same stack from a machine logged in to the account:
 action-platform aws-lambda connect https://platform.example.com acme      # --region, --stack-name, --oidc-provider-arn
 ```
 
-or in the console: CloudFormation → Create stack → *Upload a template file* → [`apx_aws_lambda/connect/template.yaml`](apx_aws_lambda/connect/template.yaml), parameters `IssuerUrl` (the platform's public url) and `Organization` (its slug), acknowledge IAM.
+or in the console: CloudFormation → Create stack → *Upload a template file* → [`apx_aws_lambda/connect/template.yaml`](apx_aws_lambda/connect/template.yaml), parameters `IssuerUrl` (the platform's public url), `Organization` (its slug) and, optionally, `Organizations` (more slugs, comma separated), acknowledge IAM.
 
 **2. Tell the platform** — Connect → Deploy → AWS Lambda → Configure → **AWS account ID** = the 12 digits the command printed (the stack's `DeployRoleArn` output works too). Every app of the organization whose `platform.toml` says `target = "aws/lambda"` deploys from then on; nothing to register per app.
 
@@ -114,7 +114,7 @@ What the stack creates:
 |---|---|
 | IAM OIDC provider | trusts `IssuerUrl` for audience `sts.amazonaws.com`; pass `OidcProviderArn` when the account already has one for the platform |
 | `ActionPlatformAppBoundary` (`/action-platform/`) | the cap on every execution role an app's stack creates — logs `/aws/lambda/<prefix>*`; S3 buckets, DynamoDB tables, SQS queues, SNS topics, Lambda functions `<prefix>-*`; Secrets Manager secrets and SSM parameters `<prefix>/*`; X-Ray — `<prefix>` being the role's `action-platform:prefix` tag. An app's own `template.yaml` still declares what its function needs; the boundary caps it |
-| `ActionPlatformDeploy` role (`/action-platform/`) | trust: `AssumeRoleWithWebIdentity` for `sub` `org:<org>:*`, and `TagSession` only for the one tag `action-platform:prefix` with a value `ap-<org>-*`. Policy: every resource under `${aws:PrincipalTag/action-platform:prefix}` — CloudFormation stacks, Lambda, logs; API Gateway; the public Lambda Web Adapter layers; SAM's bucket; IAM on roles under the path `/action-platform/<prefix>/` only — `iam:CreateRole` with the boundary attached and the app's own prefix tag, `iam:PassRole` to Lambda only; `iam:SimulatePrincipalPolicy` on itself |
+| `ActionPlatformDeploy` role (`/action-platform/`) | trust: `AssumeRoleWithWebIdentity` for `sub` `org:<org>:*` of every trusted organization, and `TagSession` only for the one tag `action-platform:prefix` with a value `ap-<org>-*`. Policy: every resource under `${aws:PrincipalTag/action-platform:prefix}` — CloudFormation stacks, Lambda, logs; API Gateway; the public Lambda Web Adapter layers; SAM's bucket; Amplify Hosting apps and branches tagged with the app's prefix, and their deployments and jobs (for `aws/amplify`); IAM on roles under the path `/action-platform/<prefix>/` only — `iam:CreateRole` with the boundary attached and the app's own prefix tag, `iam:PassRole` to Lambda only; `iam:SimulatePrincipalPolicy` on itself |
 
 How a deploy runs: the platform signs a token for the app with the claim `https://aws.amazon.com/tags` → `principal_tags.action-platform:prefix = ap-<org>-<project>-<app>`; the target assumes the deploy role with it, names the stack `ap-<org>-<project>-<app>-<scope>`, passes `PermissionsBoundaryArn` and `RolePath=/action-platform/<prefix>/` to the overlay's template and tags the stack with the prefix, so the execution role SAM creates carries the boundary and the tag and lives under the app's path. The path, not the name, tells an app's roles apart: CloudFormation cuts a generated role name to 64 characters, which can drop the prefix from it. `sam delete` removes that role with the stack. Who may deploy which app is the platform's decision — it only signs a token for an app the job or the caller is for.
 
@@ -125,6 +125,12 @@ Readiness simulates the deploy role with the session tag, the boundary and `iam:
 ### Updating the connect stack
 
 The command pins the template to the plugin's release. After the platform moves to a plugin whose connect template changed, run **Connect AWS** again (or `action-platform aws-lambda connect …`): CloudFormation updates `action-platform-connect` in place, and the account ID stays the same.
+
+### Several organizations in one account
+
+One AWS account can deploy for more than one organization on the same platform. The stack trusts `Organization` plus every slug in `Organizations`, as lists in the role's `sub` and `TagSession` prefix conditions. **Connect AWS** from a second organization reads the slugs the stack already trusts and passes them back in `Organizations`, so connecting it keeps the first; `action-platform aws-lambda connect` does the same unless `--organizations` names them.
+
+Amplify Hosting gives tag conditions on apps and branches only: deployments and jobs (`CreateDeployment`, `StartDeployment`, `ListJobs`, `GetJob`) are allowed on any app's branch in the account, since AWS offers no condition to scope them.
 
 ### A role of your own (OIDC)
 
@@ -190,6 +196,7 @@ The CloudFormation update moves `live` to the new version before `deploy_new` pu
 
 ### Migrating an existing install
 
+- **The stack, `TemplateVersion` 3.** Adds `Organizations` (default empty, so an update needs no new input) and the Amplify Hosting actions `aws/amplify` uses.
 - **The stack.** Update the connect stack (`TemplateVersion` 2): it adds `cloudwatch:GetMetricStatistics` to `ActionPlatformDeploy`, which `health` needs. Lambda actions on versions and the alias are already inside the role's `lambda:*` on the app's functions.
 - **Each app.** Apply the overlay again (Configuration → **Deploy target**, or `action-platform cloud set aws/lambda`) and deploy once: the template gains the alias and the HTTP API starts invoking it, an ordinary stack update. Until then the strategy operations answer that the function has no `live` alias, and a plain deploy works as before.
 - **Your own role** (`role_arn`): add `cloudwatch:GetMetricStatistics` (see `requirements/policy.json`).
