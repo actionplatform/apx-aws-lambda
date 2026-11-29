@@ -34,3 +34,40 @@ jobs:
       - if: matrix.language == 'python'
         run: cfn-lint apx_aws_lambda/connect/template.yaml
 
+
+  windows:
+    name: windows (${{ matrix.language }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            template: projects/web/python/fastapi
+            required: "fastapi/__init__.py pydantic_core/*aarch64-linux-gnu.so"
+          - language: node
+            template: projects/web/node/fastify
+            required: "dist/server.js node_modules/fastify/package.json"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: actionplatform/templates
+          path: templates
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - run: pip install -e ".[dev]" cookiecutter poetry poetry-plugin-export "ap-build @ git+https://github.com/actionplatform/images-base@v0.5.0"
+      - run: pytest -q
+      - run: >-
+          .github/scripts/windows-sam-build.ps1
+          -Language ${{ matrix.language }}
+          -Template templates/${{ matrix.template }}
+          -Overlay apx_aws_lambda/overlays/cloud/aws/lambda
+          -Required ("${{ matrix.required }}" -split ' ')
