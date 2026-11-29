@@ -278,6 +278,16 @@ class OperationsTest(unittest.TestCase):
             [r.ok for r in results], [True] * 5, [r.detail for r in results]
         )
         self.assertTrue(data["unchanged"])
+        self.assertTrue(results[0].data["first_deploy"])
+        self.assertEqual(
+            results[0].data["traffic"],
+            {
+                "current_version": None,
+                "new_version": "1",
+                "current_percent": 0,
+                "new_percent": 100,
+            },
+        )
         self.assertIn("nothing to shift", results[2].detail)
         self.assertEqual(self.alias, {"version": "1", "weights": {}})
 
@@ -289,6 +299,7 @@ class OperationsTest(unittest.TestCase):
             [r.ok for r in results], [True] * 5, [r.detail for r in results]
         )
         self.assertNotIn("previous_version", data)
+        self.assertNotIn("first_deploy", data)
         self.assertEqual(self.alias, {"version": "1", "weights": {}})
         routed = [c for c in self.calls if c[1:3] == ["lambda", "update-alias"]]
         self.assertTrue(
@@ -300,6 +311,7 @@ class OperationsTest(unittest.TestCase):
 
         self.assertEqual([r.ok for r in results], [True] * 5)
         self.assertEqual(data["previous_version"], "1")
+        self.assertNotIn("first_deploy", data)
         self.assertEqual(self.alias, {"version": "2", "weights": {}})
 
     def test_shift_never_routes_the_alias_to_its_own_version(self):
