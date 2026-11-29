@@ -1,3 +1,14 @@
+## v1.10.0 — 2026-11-29
+
+### Features
+- **deploy:** where `make` is missing (Windows: PowerShell, no WSL) and `ap-build` is on PATH, the target runs `ap-build sam-build` in place of `sam build`: the same `ap-build package` the overlay's Makefile runs on the worker, laid out as `sam build` leaves it, so `sam deploy` follows unchanged. `sam` and `ap-build` stream to the job log whatever their extension (`sam.cmd`, `ap-build.exe`) (#104)
+
+### Documentation
+- **overlay:** DEPLOY.md covers Windows (`ap-build sam-build` then `sam deploy`, or the language's build image through Docker for dependencies that cannot be cross-built), the IAM steps in PowerShell, and installs ap-build from images-base v0.5.0 (`pip install ap-build` named a package that is not on PyPI) (#104)
+
+### CI
+- **windows:** `windows-latest` renders the overlay on the python and node templates, builds it with `ap-build sam-build` with neither `sh` nor `make` on PATH, zips it the way `sam deploy` does and runs `sam validate --lint` on the built template (#104)
+
 ## v1.9.1 — 2026-11-29
 
 ### Bug Fixes
