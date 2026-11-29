@@ -1,7 +1,8 @@
-"""The SAM CLI on the repository: build, deploy with the scope's stack, overrides and tags, delete, validate. Its output streams to the job log (`shell.run`)."""
+"""The SAM CLI on the repository: build, deploy with the scope's stack, overrides and tags, delete, validate. Its output streams to the job log (`shell.run`). Without `make` (Windows), `ap-build sam-build` stands in for `sam build`: the same `ap-build package` the Makefile runs."""
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -21,6 +22,16 @@ class SamCli(Sam):
         return shell.require("sam", HINT)
 
     def build(self) -> None:
+        builder = shutil.which("ap-build")
+
+        if (
+            builder
+            and not shutil.which("make")
+            and (self.spec.root / "Makefile").is_file()
+        ):
+            shell.run([builder, "sam-build"], cwd=self.spec.root, env=self.env)
+            return
+
         shell.run([*self._sam(), "build"], cwd=self.spec.root, env=self.env)
 
     def deploy(self) -> None:
