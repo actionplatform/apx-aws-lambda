@@ -22,11 +22,31 @@ Parameters:
     Type: String
     Default: /
     Description: IAM path of the execution role SAM creates (a connected account's /action-platform/<prefix>/).
+  ActionPlatformOrganization:
+    Type: String
+    Default: ''
+    Description: The organization on Action Platform, set on every deploy it runs. Empty skips the labels.
+  ActionPlatformProject:
+    Type: String
+    Default: ''
+  ActionPlatformApp:
+    Type: String
+    Default: ''
+  ActionPlatformRelease:
+    Type: String
+    Default: ''
+  ActionPlatformRepository:
+    Type: String
+    Default: ''
+  ActionPlatformPrefix:
+    Type: String
+    Default: ''
 
 Conditions:
   IsProd: !Equals [!Ref Stage, prod]
   HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, '']]
   HasCustomDomain: !Not [!Equals [!Ref DomainCertificateArn, '']]
+  HasActionPlatform: !Not [!Equals [!Ref ActionPlatformApp, '']]
 
 Globals:
   Function:
@@ -48,6 +68,10 @@ Resources:
           ignore_checks: [E3031]
     Properties:
       FunctionName: !Sub "${AWS::StackName}-api"
+      Description: !If
+        - HasActionPlatform
+        - !Sub "${ActionPlatformApp} (${ActionPlatformProject}) · ${Stage} · managed by Action Platform"
+        - !Ref AWS::NoValue
       CodeUri: .
 {%- if cookiecutter.language in ["go", "php", "rust", "csharp"] %}
       Handler: bootstrap
@@ -100,6 +124,16 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      Tags:
+        Name: !Ref AWS::StackName
+        action-platform:organization: !Ref ActionPlatformOrganization
+        action-platform:project: !Ref ActionPlatformProject
+        action-platform:app: !Ref ActionPlatformApp
+        action-platform:scope: !Ref Stage
+        action-platform:release: !Ref ActionPlatformRelease
+        action-platform:repository: !Ref ActionPlatformRepository
+        action-platform:managed-by: action-platform
+        action-platform:prefix: !Ref ActionPlatformPrefix
       RouteSettings:
         "$default":
           ThrottlingRateLimit: 100
@@ -113,6 +147,16 @@ Resources:
       DomainNameConfigurations:
         - CertificateArn: !Ref DomainCertificateArn
           EndpointType: REGIONAL
+      Tags:
+        Name: !Ref AWS::StackName
+        action-platform:organization: !Ref ActionPlatformOrganization
+        action-platform:project: !Ref ActionPlatformProject
+        action-platform:app: !Ref ActionPlatformApp
+        action-platform:scope: !Ref Stage
+        action-platform:release: !Ref ActionPlatformRelease
+        action-platform:repository: !Ref ActionPlatformRepository
+        action-platform:managed-by: action-platform
+        action-platform:prefix: !Ref ActionPlatformPrefix
 
   ApiDomainMapping:
     Type: AWS::ApiGatewayV2::ApiMapping

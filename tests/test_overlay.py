@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 
 from cookiecutter.main import cookiecutter
 
+from apx_aws_lambda.spec import PARAMETERS
+
 OVERLAYS = Path(__file__).resolve().parents[1] / "apx_aws_lambda" / "overlays"
 OVERLAY = OVERLAYS / "cloud" / "aws" / "lambda"
 RUNTIMES = {
@@ -58,3 +60,37 @@ class OverlayTest(unittest.TestCase):
                 else:
                     self.assertIn("Handler: run.sh", template)
                     self.assertIn("AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap", template)
+
+    def test_the_api_and_its_domain_carry_every_label_and_the_function_its_description(
+        self,
+    ):
+        template = self.render("python")
+
+        self.assertEqual(
+            template.count("action-platform:managed-by: action-platform"), 2
+        )
+
+        for key in (
+            "Name",
+            "action-platform:organization",
+            "action-platform:project",
+            "action-platform:app",
+            "action-platform:scope",
+            "action-platform:release",
+            "action-platform:repository",
+            "action-platform:prefix",
+        ):
+            with self.subTest(key=key):
+                self.assertEqual(template.count(f"        {key}: !Ref "), 2)
+
+        self.assertIn(
+            "${ActionPlatformApp} (${ActionPlatformProject}) · ${Stage} · managed by Action Platform",
+            template,
+        )
+
+    def test_the_template_declares_every_parameter_the_target_passes(self):
+        template = self.render("node")
+
+        for name in PARAMETERS:
+            with self.subTest(name=name):
+                self.assertIn(f"  {name}:\n    Type: String\n    Default: ''", template)
