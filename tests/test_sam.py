@@ -1,0 +1,67 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import mock
+
+from apx_aws_lambda import sam, shell
+from apx_aws_lambda.sam import SamCli
+
+
+class BuildTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+        (self.root / "Makefile").write_text("build-ApiFunction:\n\tap-build package\n")
+        self.calls: list[list[str]] = []
+
+    def build(self, tools: dict[str, str]) -> list[str]:
+        def run(args, cwd=None, env=None):
+            self.calls.append([Path(args[0]).name, *args[1:]])
+            return ""
+
+        with (
+            mock.patch.object(sam.shutil, "which", tools.get),
+            mock.patch.multiple(
+                shell, run=run, require=lambda tool, hint: [f"/usr/bin/{tool}"]
+            ),
+        ):
+            SamCli(SimpleNamespace(root=self.root), SimpleNamespace(env=None)).build()
+
+        return self.calls[0]
+
+    def test_sam_build_runs_the_makefile_where_make_is(self):
+        tools = {"make": "/usr/bin/make", "ap-build": "/usr/bin/ap-build"}
+
+        self.assertEqual(self.build(tools), ["sam", "build"])
+
+    def test_without_make_ap_build_stands_in_for_sam_build(self):
+        tools = {"ap-build": "C:/py/Scripts/ap-build.exe"}
+
+        self.assertEqual(self.build(tools), ["ap-build.exe", "sam-build"])
+
+    def test_without_make_or_ap_build_sam_build_still_runs(self):
+        self.assertEqual(self.build({}), ["sam", "build"])
+
+    def test_a_template_without_a_makefile_keeps_sam_build(self):
+        (self.root / "Makefile").unlink()
+
+        self.assertEqual(
+            self.build({"ap-build": "/usr/bin/ap-build"}), ["sam", "build"]
+        )
+
+
+class StreamTest(unittest.TestCase):
+    def test_sam_and_ap_build_stream_whatever_their_extension(self):
+        streamed = []
+
+        def stream(args, cwd=None, env=None):
+            streamed.append(args[0])
+            return SimpleNamespace(ok=True, output="")
+
+        with mock.patch.object(shell, "stream", stream):
+            shell.run(["C:/aws/sam.cmd", "build"])
+            shell.run(["C:/py/Scripts/ap-build.exe", "sam-build"])
+
+        self.assertEqual(streamed, ["C:/aws/sam.cmd", "C:/py/Scripts/ap-build.exe"])

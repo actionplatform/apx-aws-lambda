@@ -16,6 +16,7 @@ from action_platform.core.process import stream
 from action_platform.logging import emit
 
 MODULES = {"aws": "awscli", "sam": "samcli"}
+STREAMED = ("sam", "ap-build")
 
 
 def require(tool: str, hint: str) -> list[str]:
@@ -44,8 +45,8 @@ def module_env(env: dict[str, str] | None) -> dict[str, str]:
 def run(
     args: list[str], cwd: Path | None = None, env: dict[str, str] | None = None
 ) -> str:
-    """`sam` streams: every line goes to whoever follows the job as it appears. `aws` answers JSON and is read whole."""
-    if Path(args[0]).name == "sam" or (len(args) > 2 and args[2] == "samcli"):
+    """`sam` and `ap-build` stream: every line goes to whoever follows the job as it appears. `aws` answers JSON and is read whole."""
+    if Path(args[0]).stem in STREAMED or (len(args) > 2 and args[2] == "samcli"):
         result = stream(args, cwd=cwd, env=module_env(env))
 
         if not result.ok:
