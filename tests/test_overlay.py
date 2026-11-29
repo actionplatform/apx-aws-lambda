@@ -38,7 +38,7 @@ class OverlayTest(unittest.TestCase):
             },
         )
 
-        return (Path(out) / "template.yaml").read_text()
+        return (Path(out) / "template.yaml").read_text(encoding="utf-8")
 
     def test_the_index_and_the_overlay_list_the_same_languages(self):
         index = json.loads((OVERLAYS / "index.json").read_text())
