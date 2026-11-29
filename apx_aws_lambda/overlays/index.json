@@ -16,6 +16,12 @@
         "php",
         "rust",
         "csharp"
+      ],
+      "excludes": [
+        {
+          "template": "web/go/grpc",
+          "reason": "gRPC needs HTTP/2 on its own port; aws/lambda behind API Gateway HTTP API serves HTTP/1.1 only — use docker"
+        }
       ]
     }
   ]
