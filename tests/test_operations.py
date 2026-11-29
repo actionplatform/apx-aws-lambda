@@ -334,6 +334,71 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(self.alias, {"version": "2", "weights": {}})
         self.assertIn("stays live", result.detail)
 
+    def test_a_shift_reports_the_split_the_alias_serves(self):
+        self.alias = {"version": "1", "weights": {"2": 0.0}}
+        result = self.ops().shift(
+            self.ctx(params={"weight": 10}, data={"new_version": "2"})
+        )
+
+        self.assertEqual(
+            result.data["traffic"],
+            {
+                "current_version": "1",
+                "new_version": "2",
+                "current_percent": 90,
+                "new_percent": 10,
+            },
+        )
+
+    def test_the_last_shift_reports_the_new_version_at_full_traffic(self):
+        self.alias = {"version": "1", "weights": {"2": 0.5}}
+        result = self.ops().shift(
+            self.ctx(
+                params={"weight": 100},
+                data={"new_version": "2", "previous_version": "1"},
+            )
+        )
+
+        self.assertEqual(
+            result.data["traffic"],
+            {
+                "current_version": "1",
+                "new_version": "2",
+                "current_percent": 0,
+                "new_percent": 100,
+            },
+        )
+
+    def test_a_rollback_reports_the_traffic_back_on_the_old_version(self):
+        self.alias = {"version": "1", "weights": {"2": 0.5}}
+        result = self.ops().rollback(self.ctx(data={"new_version": "2"}))
+
+        self.assertEqual(
+            result.data["traffic"],
+            {
+                "current_version": "1",
+                "new_version": "2",
+                "current_percent": 100,
+                "new_percent": 0,
+            },
+        )
+
+    def test_a_deploy_new_at_zero_reports_the_old_version_serving_all(self):
+        result = self.ops().deploy_new(self.ctx(params={"weight": 0}))
+
+        self.assertEqual(
+            (
+                result.data["traffic"]["current_percent"],
+                result.data["traffic"]["new_percent"],
+            ),
+            (100, 0),
+        )
+
+    def test_health_reports_no_split(self):
+        self.alias = {"version": "1", "weights": {"2": 0.1}}
+
+        self.assertNotIn("traffic", self.ops().health(self.ctx()).data)
+
     def test_health_passes_a_version_without_errors_or_throttles(self):
         self.alias = {"version": "1", "weights": {"2": 0.1}}
         result = self.ops().health(self.ctx())
@@ -376,7 +441,19 @@ class OperationsTest(unittest.TestCase):
         result = self.ops().status(self.ctx())
 
         self.assertTrue(result.ok)
-        self.assertEqual(result.data, {"version": "1", "weights": {"2": 0.25}})
+        self.assertEqual(
+            result.data,
+            {
+                "version": "1",
+                "weights": {"2": 0.25},
+                "traffic": {
+                    "current_version": "1",
+                    "new_version": "2",
+                    "current_percent": 75,
+                    "new_percent": 25,
+                },
+            },
+        )
         self.assertIn("2 25%", result.detail)
 
     def test_a_function_without_the_live_alias_yet_says_the_deploy_creates_it(self):
