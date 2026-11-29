@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from action_platform.core.exception import DeployError
+from action_platform.logging import emit
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Alias
@@ -35,9 +36,9 @@ class LambdaAlias(Alias):
             )
         except DeployError as e:
             raise DeployError(
-                f"{self.spec.function} has no `{ALIAS}` alias ({str(e)[-200:]}): "
-                "apply the aws/lambda overlay again (Configuration → Deploy target, "
-                "or action-platform cloud set aws/lambda) and deploy"
+                f"{self.spec.function} has no `{ALIAS}` alias yet ({str(e)[-200:]}): "
+                "SAM creates it on the first deploy of a template whose ApiFunction "
+                f"has `AutoPublishAlias: {ALIAS}`, so the deploy_new step comes first"
             ) from e
 
         weights = (row.get("RoutingConfig") or {}).get("AdditionalVersionWeights") or {}
@@ -45,6 +46,12 @@ class LambdaAlias(Alias):
         return {"version": row["FunctionVersion"], "weights": dict(weights)}
 
     def point(self, version: str, weights: dict[str, float] | None = None) -> None:
+        shares = ", ".join(
+            f"{v} at {round(w * 100)}%"
+            for v, w in (weights or {}).items()
+            if v != version
+        )
+        emit(f"live → version {version}" + (f", {shares}" if shares else " at 100%"))
         self._aws(
             "lambda",
             "update-alias",

@@ -9,15 +9,31 @@ from unittest import mock
 from action_platform.core.context import Context
 from action_platform.core.rollout.operations import OperationContext
 from action_platform.core.rollout.support import support
+from action_platform.runtime.logging import capture
 from action_platform.testing.operations import contract_problems
 
 from apx_aws_lambda import health, shell
+from apx_aws_lambda.checks import AliasCheck
 from apx_aws_lambda.lambda_ import LambdaTarget
 
 SAMCONFIG = """version = 0.1
 [default.deploy.parameters]
 stack_name = "shop-dev"
 region = "us-east-1"
+"""
+
+
+TEMPLATE = """Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      AutoPublishAlias: live
+"""
+OLD_TEMPLATE = """Resources:
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: run.sh
 """
 
 
@@ -37,7 +53,7 @@ class OperationsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / "samconfig.toml").write_text(SAMCONFIG)
-        (self.root / "template.yaml").write_text("Resources: {}\n")
+        (self.root / "template.yaml").write_text(TEMPLATE)
         self.calls: list[list[str]] = []
         self.versions = ["1", "2", "3"]
         self.alias: dict | None = {"version": "1", "weights": {}}
@@ -363,12 +379,132 @@ class OperationsTest(unittest.TestCase):
         self.assertEqual(result.data, {"version": "1", "weights": {"2": 0.25}})
         self.assertIn("2 25%", result.detail)
 
-    def test_a_function_without_the_live_alias_asks_for_the_overlay(self):
+    def test_a_function_without_the_live_alias_yet_says_the_deploy_creates_it(self):
         self.alias = None
         result = self.ops().status(self.ctx())
 
         self.assertFalse(result.ok)
-        self.assertIn("apply the aws/lambda overlay again", result.detail)
+        self.assertIn("SAM creates it on the first deploy", result.detail)
+
+    def rolling(self, batch=25):
+        ops = self.ops()
+        data: dict = {}
+        results = []
+        upto = 0
+
+        while upto < 100:
+            upto = min(100, upto + batch)
+            result = ops.replace(
+                self.ctx(
+                    params={"batch_percent": batch, "upto": upto},
+                    data=dict(data),
+                    external_ref=data.get("new_version"),
+                )
+            )
+            results.append(result)
+            data.update(result.data)
+
+        return results
+
+    def test_rolling_publishes_the_release_on_its_first_batch(self):
+        results = self.rolling()
+
+        self.assertEqual(
+            [r.ok for r in results], [True] * 4, [r.detail for r in results]
+        )
+        self.assertIn("2 published at 25% beside 1", results[0].detail)
+        self.assertEqual(
+            [["sam", "deploy"]],
+            [c[:2] for c in self.calls if c[:2] == ["sam", "deploy"]],
+        )
+        self.assertEqual(self.alias, {"version": "2", "weights": {}})
+
+    def test_rolling_moves_the_weight_batch_by_batch(self):
+        ops = self.ops()
+        first = ops.replace(self.ctx(params={"batch_percent": 25, "upto": 25}))
+        self.assertEqual(self.alias, {"version": "1", "weights": {"2": 0.25}})
+
+        ops.replace(self.ctx(params={"batch_percent": 25, "upto": 50}, data=first.data))
+        self.assertEqual(self.alias, {"version": "1", "weights": {"2": 0.5}})
+
+    def test_a_template_without_the_alias_says_which_line_is_missing(self):
+        (self.root / "template.yaml").write_text(OLD_TEMPLATE)
+        self.alias = None
+
+        for result in (
+            self.ops().replace(self.ctx(params={"batch_percent": 25, "upto": 25})),
+            self.ops().deploy_new(self.ctx(params={"weight": 0})),
+            self.ops().shift(self.ctx(params={"weight": 10})),
+        ):
+            self.assertFalse(result.ok)
+            self.assertIn(
+                "`AutoPublishAlias: live` under its Properties", result.detail
+            )
+            self.assertIn("update the aws/lambda overlay", result.detail)
+
+        self.assertNotIn(["sam", "deploy"], [c[:2] for c in self.calls])
+
+    def test_a_template_without_the_alias_still_deploys_at_full_weight(self):
+        (self.root / "template.yaml").write_text(OLD_TEMPLATE)
+        self.alias = None
+        result = self.ops().deploy_new(self.ctx(params={"weight": 100}))
+
+        self.assertTrue(result.ok, result.detail)
+        self.assertIn("$LATEST serves", result.detail)
+
+    def test_readiness_warns_when_the_template_has_no_alias(self):
+        (self.root / "template.yaml").write_text(OLD_TEMPLATE)
+        target = LambdaTarget()
+        found = AliasCheck().run(target.spec(self.ctx().deploy))
+
+        self.assertFalse(found.ok)
+        self.assertEqual(found.severity, "warning")
+        self.assertFalse(found.blocking)
+        self.assertIn("AutoPublishAlias: live", found.fix)
+
+    def test_recreate_on_a_template_without_the_alias_retires_nothing(self):
+        (self.root / "template.yaml").write_text(OLD_TEMPLATE)
+        self.alias = None
+        ops = self.ops()
+
+        self.assertTrue(ops.deploy_new(self.ctx(params={"weight": 100})).ok)
+        self.assertTrue(ops.retire_old(self.ctx()).ok)
+
+    def test_the_step_log_masks_a_web_identity_token(self):
+        lines: list[str] = []
+
+        with capture(lines.append):
+            shell.aws(
+                "sts",
+                "assume-role-with-web-identity",
+                "--web-identity-token",
+                "eyJsecret",
+                "--role-arn",
+                "arn:aws:iam::1:role/x",
+            )
+
+        self.assertNotIn("eyJsecret", "\n".join(lines))
+        self.assertIn(
+            "--web-identity-token *** --role-arn arn:aws:iam::1:role/x", lines[0]
+        )
+
+    def test_readiness_passes_a_template_with_the_alias(self):
+        target = LambdaTarget()
+
+        self.assertTrue(AliasCheck().run(target.spec(self.ctx().deploy)).ok)
+
+    def test_the_step_log_carries_the_commands_and_the_alias_moves(self):
+        lines: list[str] = []
+        self.alias = {"version": "1", "weights": {"2": 0.0}}
+
+        with capture(lines.append):
+            self.ops().shift(self.ctx(params={"weight": 25}))
+
+        text = "\n".join(lines)
+        self.assertIn("$ aws lambda get-alias", text)
+        self.assertIn("$ aws lambda update-alias", text)
+        self.assertIn("live → version 1, 2 at 25%", text)
+        self.assertIn("ok: 2 serves 25%, 1 75%", text)
 
     def test_the_overlay_publishes_the_live_alias(self):
         template = next(

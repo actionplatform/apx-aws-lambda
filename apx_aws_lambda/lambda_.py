@@ -16,6 +16,7 @@ from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Alias, Credentials, Health, Sam, Stack
 from apx_aws_lambda.alias import LambdaAlias
 from apx_aws_lambda.checks import (
+    AliasCheck,
     BoundaryCheck,
     CredentialsCheck,
     PermissionsCheck,
@@ -129,6 +130,8 @@ class LambdaTarget(DeployTarget):
 
             if not checks[-1].ok:
                 return checks
+
+        checks.append(AliasCheck().run(spec))
 
         if ctx.observed:
             return checks + self._observed(ctx, spec)

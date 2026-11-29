@@ -93,6 +93,28 @@ class BoundaryCheck(Readiness):
         )
 
 
+NO_ALIAS = (
+    "template.yaml: ApiFunction has no `AutoPublishAlias: live` under its Properties, "
+    "so the HTTP API invokes the function's $LATEST and no alias can split its traffic; "
+    "rolling, blue-green and canary need it, recreate does not"
+)
+ALIAS_FIX = (
+    "update the aws/lambda overlay (Configuration → Deploy target → apply aws/lambda, "
+    "or action-platform cloud set aws/lambda), which adds `AutoPublishAlias: live` "
+    "under ApiFunction → Properties, then release; or deploy with Recreate"
+)
+
+
+class AliasCheck(Readiness):
+    id = "template.alias"
+
+    def run(self, spec: Spec) -> Check:
+        if spec.takes_alias:
+            return Check(self.id, True, "ApiFunction publishes the live alias")
+
+        return Check(self.id, False, NO_ALIAS, severity="warning", fix=ALIAS_FIX)
+
+
 class StackStateCheck(Readiness):
     id = "stack.state"
 
