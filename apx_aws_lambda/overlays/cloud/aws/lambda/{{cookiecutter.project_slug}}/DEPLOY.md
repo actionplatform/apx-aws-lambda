@@ -9,6 +9,9 @@ Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64) behind an HTTP API Ga
 | Java, Kotlin | `java21` | `target/*.jar` as `app.jar` | `java -jar app.jar --server.port=$PORT` |
 | Go | `provided.al2023` | one static binary named `bootstrap` from `./cmd/server` | — the binary itself; the adapter runs as an extension |
 | Ruby | `ruby3.3` | the app and `vendor/bundle` without development/test gems | `rackup -s webrick -p $PORT` |
+| PHP | `provided.al2023` | the app and its production `vendor/` under `app/`, a static PHP CLI for arm64 as `bin/php` | `bootstrap`: `php -S 0.0.0.0:$PORT -t public`; writable paths (Laravel's storage and caches, SQLite) under `/tmp` |
+| Rust | `provided.al2023` | one static musl binary named `bootstrap` (`[build] bin` picks it when the crate has several) | — the binary itself |
+| C# | `provided.al2023` | a self-contained `dotnet publish` for `linux-arm64` of the `Microsoft.NET.Sdk.Web` project (`[build] project` picks it) | `bootstrap` runs the published executable |
 
 `[build] start` (or `[build] package`, `[build] main`) in `platform.toml` overrides the language's default. `ap-build` comes with the platform's worker and with the `build-<language>` images; `pip install ap-build` puts it on a machine.
 

@@ -9,7 +9,10 @@
     "go",
     "java",
     "kotlin",
-    "ruby"
+    "ruby",
+    "php",
+    "rust",
+    "csharp"
   ],
   "type": [
     "web"

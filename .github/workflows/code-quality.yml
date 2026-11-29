@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [python, node, go, java, kotlin, ruby]
+        language: [python, node, go, java, kotlin, ruby, php, rust, csharp]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

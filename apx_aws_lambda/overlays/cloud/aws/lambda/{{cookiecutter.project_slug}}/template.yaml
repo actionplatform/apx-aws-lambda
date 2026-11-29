@@ -49,7 +49,7 @@ Resources:
     Properties:
       FunctionName: !Sub "${AWS::StackName}-api"
       CodeUri: .
-{%- if cookiecutter.language == "go" %}
+{%- if cookiecutter.language in ["go", "php", "rust", "csharp"] %}
       Handler: bootstrap
       Runtime: provided.al2023
 {%- else %}
@@ -75,7 +75,7 @@ Resources:
           PORT: "8080"
           AWS_LWA_PORT: "8080"
           AWS_LWA_READINESS_CHECK_PATH: /health
-{%- if cookiecutter.language != "go" %}
+{%- if cookiecutter.language not in ["go", "php", "rust", "csharp"] %}
           AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
 {%- endif %}
 {%- if cookiecutter.language in ["java", "kotlin"] %}
