@@ -152,6 +152,9 @@ class LambdaOperations(TargetOperations):
             else {"new_version": new, "previous_version": previous}
         )
 
+        if previous is None:
+            data["first_deploy"] = True
+
         if not result.ok:
             return OperationResult(False, result.error or "deploy failed", new, data)
 
