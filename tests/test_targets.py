@@ -13,6 +13,7 @@ from action_platform.core.scaffold.catalog import Matrix, with_plugin_clouds
 from action_platform.plugins import Loaded, Plugins, PluginState, registry
 
 from apx_aws_lambda import AwsLambdaPlugin, health, shell
+from apx_aws_lambda import checks as checks_module
 from apx_aws_lambda.lambda_ import LambdaTarget
 
 SAMCONFIG = """version = 0.1
@@ -507,6 +508,58 @@ class FilesTest(unittest.TestCase):
             checks = {c.id: c for c in LambdaTarget().readiness(ctx)}
 
         self.assertFalse(checks["template.present"].ok)
+
+
+class UnsupportedTemplateTest(unittest.TestCase):
+    REASON = "gRPC needs HTTP/2 on its own port; aws/lambda behind API Gateway HTTP API serves HTTP/1.1 only — use docker"
+
+    def release(self, template: str) -> Context:
+        ctx = Context(repo_root=Path("/nonexistent/release"), stage="dev")
+        ctx.files = Remote(
+            {
+                "samconfig.toml": SAMCONFIG,
+                "template.yaml": "Resources: {}\n",
+                "platform.toml": f'[project]\ntype = "web"\nstack = "go"\ntemplate = "{template}"\n',
+            }
+        )
+
+        return ctx
+
+    def test_readiness_stops_at_a_template_the_overlay_excludes(self):
+        with mock.patch.multiple(
+            shell, run=lambda *a, **k: "{}", require=lambda tool, hint: [tool]
+        ):
+            checks = {c.id: c for c in LambdaTarget().readiness(self.release("grpc"))}
+
+        self.assertFalse(checks["template.supported"].ok)
+        self.assertEqual(checks["template.supported"].detail, self.REASON)
+        self.assertNotIn("template.present", checks)
+
+    def test_readiness_passes_a_template_the_overlay_does_not_exclude(self):
+        with mock.patch.multiple(
+            shell, run=lambda *a, **k: "{}", require=lambda tool, hint: [tool]
+        ):
+            checks = {c.id: c for c in LambdaTarget().readiness(self.release("gin"))}
+
+        self.assertTrue(checks["template.supported"].ok)
+        self.assertTrue(checks["template.present"].ok)
+
+    def test_preflight_refuses_with_the_reason(self):
+        with (
+            mock.patch.multiple(shell, require=lambda tool, hint: [tool]),
+            self.assertRaises(DeployError) as caught,
+        ):
+            LambdaTarget().preflight(self.release("grpc"))
+
+        self.assertEqual(str(caught.exception), self.REASON)
+
+    def test_the_index_declares_the_exclusion(self):
+        index = json.loads((checks_module.INDEX).read_text(encoding="utf-8"))
+
+        self.assertEqual(
+            index["clouds"][0]["excludes"],
+            [{"template": "web/go/grpc", "reason": self.REASON}],
+        )
 
 
 class PluginTest(unittest.TestCase):

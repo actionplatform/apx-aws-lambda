@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
+import tomllib
+from pathlib import Path
 
 from action_platform.core.context import Check
 from action_platform.core.exception import DeployError
@@ -26,6 +29,43 @@ class ToolCheck(Readiness):
             return Check(self.id, False, str(e), fix=self.hint)
 
         return Check(self.id, True, "installed")
+
+
+INDEX = Path(__file__).parent / "overlays" / "index.json"
+
+
+def excluded(spec: Spec) -> str | None:
+    """Why this app's template cannot run on aws/lambda, from the overlay's `excludes`, or None."""
+    text = spec.files.read_text("platform.toml")
+
+    if text is None:
+        return None
+
+    try:
+        project = tomllib.loads(text).get("project") or {}
+    except tomllib.TOMLDecodeError:
+        return None
+
+    parts = [str(project.get(key) or "") for key in ("type", "stack", "template")]
+
+    if not all(parts):
+        return None
+
+    rows = json.loads(INDEX.read_text(encoding="utf-8"))["clouds"][0]["excludes"]
+
+    return next((r["reason"] for r in rows if r["template"] == "/".join(parts)), None)
+
+
+class SupportedCheck(Readiness):
+    id = "template.supported"
+
+    def run(self, spec: Spec) -> Check:
+        reason = excluded(spec)
+
+        if reason is None:
+            return Check(self.id, True, "the template runs on aws/lambda")
+
+        return Check(self.id, False, reason, fix="deploy this app with docker")
 
 
 class TemplateCheck(Readiness):

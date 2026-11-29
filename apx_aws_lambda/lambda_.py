@@ -22,9 +22,11 @@ from apx_aws_lambda.checks import (
     PermissionsCheck,
     StackNameCheck,
     StackStateCheck,
+    SupportedCheck,
     TemplateCheck,
     TemplateValidCheck,
     ToolCheck,
+    excluded,
 )
 from apx_aws_lambda.credentials import credentials_for
 from apx_aws_lambda.health import HttpHealth
@@ -105,6 +107,10 @@ class LambdaTarget(DeployTarget):
         shell.require("sam", HINT)
         shell.require("aws", "https://aws.amazon.com/cli/")
         spec = self.spec(ctx)
+        reason = excluded(spec)
+
+        if reason is not None:
+            raise DeployError(reason)
 
         if not spec.has_template:
             raise DeployError(
@@ -125,7 +131,7 @@ class LambdaTarget(DeployTarget):
             ToolCheck("aws", "https://aws.amazon.com/cli/").run(spec),
         ]
 
-        for gate in (TemplateCheck(), StackNameCheck()):
+        for gate in (SupportedCheck(), TemplateCheck(), StackNameCheck()):
             checks.append(gate.run(spec))
 
             if not checks[-1].ok:
