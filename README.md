@@ -64,7 +64,7 @@ On a hosted platform an instance owner installs the plugin first, under Admin �
 |---|---|
 | Overlay | `template.yaml`, `samconfig.toml`, a one-line `Makefile` (`ap-build package`), `requirements/` (IAM examples), `.github/workflows/deploy.yml` (optional). One template for every language: the Lambda Web Adapter layer runs the project as an HTTP server on `$PORT` — `run.sh` from `ap-build` (Python `python3.12`, Node `nodejs22.x`, Java/Kotlin `java21`, Ruby `ruby3.3`) or `bootstrap` on `provided.al2023` (Go and Rust static binaries, PHP with a static PHP CLI behind `php -S`, C# a self-contained `dotnet publish`). Every `web/*` template of the official repository deploys; the health route is `/health` (API Gateway keeps `/ping` for itself on `execute-api`). Template parameters the target fills: `Stage` (the scope's name), and for a connected account `PermissionsBoundaryArn` and `RolePath` |
 | Readiness | before a deploy, without building or changing anything: the tooling is there, the app's template is not one the overlay excludes (`web/go/grpc`: gRPC needs HTTP/2 on its own port, and API Gateway HTTP API serves HTTP/1.1 only), the overlay is applied, the stack name resolves, the credentials work, the stack is not mid-operation or failed (a failed first creation — `ROLLBACK_COMPLETE` or `ROLLBACK_FAILED` — is a warning: the deploy deletes it), the overlay takes a connected account's boundary and role path, the deploy role may do what the template needs (simulated with `iam:SimulatePrincipalPolicy` against the stack, the function, its log group, the execution role and every public layer the template references — the Lambda Web Adapter's, for one) and `sam validate --lint` passes. The platform runs it after every release for each of the app's scopes and refuses a blocked deploy unless forced; `action-platform readiness` runs it on a machine. A stack its own pipeline deploys (an observed target) skips the credentials and permissions checks, since that pipeline deploys with another identity; its state is read only when an identity can read it |
-| Deploy | `sam build` + `sam deploy --config-env <stage>` (scope `prod` → `prod`, any other → `default`). A stack left by a failed first creation (`ROLLBACK_COMPLETE`, `ROLLBACK_FAILED`) is deleted first; when that delete fails on a resource that was never created, the stack is deleted again with it retained. On a connected account, an overlay without `PermissionsBoundaryArn` and `RolePath` stops the deploy before the build. Every line `sam` prints reaches the platform's run log as it appears — the deploy form, the run dialog, `action-platform logs -f` |
+| Deploy | `sam build` (`ap-build sam-build` where `make` is missing, as on Windows) + `sam deploy --config-env <stage>` (scope `prod` → `prod`, any other → `default`). A stack left by a failed first creation (`ROLLBACK_COMPLETE`, `ROLLBACK_FAILED`) is deleted first; when that delete fails on a resource that was never created, the stack is deleted again with it retained. On a connected account, an overlay without `PermissionsBoundaryArn` and `RolePath` stops the deploy before the build. Every line `sam` prints reaches the platform's run log as it appears — the deploy form, the run dialog, `action-platform logs -f` |
 | Rollback | CloudFormation `rollback-stack` — previous stack state |
 | Diagnose | stack status and the HTTP API url |
 | Destroy | `sam delete` of the stage's stack, the execution role SAM created with it |
@@ -226,6 +226,18 @@ Independent of how credentials are obtained:
 - Network: `*.amazonaws.com`.
 - Connecting the account: credentials for it that may create IAM resources, once — AWS CloudShell through the Connect AWS button, the console, or `aws` for `action-platform aws-lambda connect`.
 - `action-platform` 0.32.0 or newer: the Connect AWS button is an option action of the core.
+
+### Windows
+
+A deploy from Windows (PowerShell, no `make`, no WSL) works without changes: where `make` is missing and `ap-build` is on PATH, the target runs `ap-build sam-build` in place of `sam build`. It is the same `ap-build package` the overlay's `Makefile` runs on the platform's worker, laid out as `sam build` leaves it, so `sam deploy` follows as usual. By hand:
+
+```powershell
+pip install aws-sam-cli "ap-build @ git+https://github.com/actionplatform/images-base@v0.5.0"
+ap-build sam-build
+sam deploy
+```
+
+The overlay's `DEPLOY.md` covers the languages whose dependencies cannot be cross-built from Windows (the language's build image through Docker) and the IAM steps in PowerShell. CI renders the overlay on the Python and Node templates on `windows-latest`, with neither `sh` nor `make` on PATH, builds it with `ap-build sam-build`, zips it the way `sam deploy` does and runs `sam validate --lint` on the built template.
 
 ## Development
 
