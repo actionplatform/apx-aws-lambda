@@ -212,6 +212,50 @@ Resources:
                 Condition:
                   StringEquals:
                     iam:PassedToService: lambda.amazonaws.com
+              - Sid: TagOwnStacks
+                Effect: Allow
+                Action:
+                  - cloudformation:TagResource
+                  - cloudformation:UntagResource
+                Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${!aws:PrincipalTag/action-platform:prefix}*"
+              - Sid: TagOwnFunctions
+                Effect: Allow
+                Action:
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:ListTags
+                Resource: !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}*"
+              - Sid: TagOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:TagResource
+                  - logs:UntagResource
+                  - logs:TagLogGroup
+                  - logs:ListTagsForResource
+                Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}*"
+              - Sid: TagApisWithItsOwnPrefix
+                Effect: Allow
+                Action:
+                  - apigateway:POST
+                  - apigateway:PUT
+                Resource: arn:aws:apigateway:*::/tags/*
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: TagWithItsOwnPrefix
+                Effect: Allow
+                Action: tag:TagResources
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: UntagAllButThePrefix
+                Effect: Allow
+                Action: tag:UntagResources
+                Resource: "*"
+                Condition:
+                  ForAllValues:StringNotEquals:
+                    aws:TagKeys: action-platform:prefix
               - Sid: ReadinessSimulatesItself
                 Effect: Allow
                 Action:
@@ -234,13 +278,20 @@ Resources:
                 Resource: "*"
               - Sid: AmplifyCreateAppWithItsOwnPrefix
                 Effect: Allow
-                Action:
-                  - amplify:CreateApp
-                  - amplify:TagResource
+                Action: amplify:CreateApp
                 Resource: "*"
                 Condition:
                   StringEquals:
                     aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: AmplifyTagOwnAppsAndBranches
+                Effect: Allow
+                Action: amplify:TagResource
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+                  StringEqualsIfExists:
+                    aws:ResourceTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
               - Sid: AmplifyCreateBranchWithItsOwnPrefix
                 Effect: Allow
                 Action: amplify:CreateBranch
@@ -259,6 +310,7 @@ Resources:
                   - amplify:UpdateBranch
                   - amplify:DeleteBranch
                   - amplify:ListTagsForResource
+                  - amplify:UntagResource
                 Resource: !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*"
                 Condition:
                   StringEquals:
@@ -277,7 +329,7 @@ Resources:
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "3"
+    Value: "4"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn
