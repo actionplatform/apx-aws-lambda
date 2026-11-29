@@ -1,3 +1,10 @@
+## v1.7.1 — 2026-11-29
+
+### Bug Fixes
+- **strategies:** rolling now publishes the release on its first batch. Before, `replace` only moved alias weights and never ran `sam deploy`.
+- **strategies:** on a template whose ApiFunction has no `AutoPublishAlias: live`, rolling, blue-green and canary fail before deploying. The error says that line is missing under ApiFunction → Properties and points to the overlay update; recreate still deploys. A `template.alias` readiness warning flags it before the deploy.
+- **strategies:** each operation logs to its step's job log: the `aws` commands it runs (token values masked), the versions, the alias moves and the outcome. (#87)
+
 ## v1.7.0 — 2026-11-29
 
 ### Features
