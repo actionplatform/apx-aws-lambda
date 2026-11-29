@@ -55,7 +55,13 @@ class LambdaAlias(Alias):
             "--function-version",
             version,
             "--routing-config",
-            json.dumps({"AdditionalVersionWeights": weights or {}}),
+            json.dumps(
+                {
+                    "AdditionalVersionWeights": {
+                        v: w for v, w in (weights or {}).items() if v != version
+                    }
+                }
+            ),
         )
 
     def versions(self) -> list[str]:
