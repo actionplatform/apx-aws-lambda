@@ -10,6 +10,10 @@ Parameters:
     Type: String
     AllowedPattern: "^[a-z0-9][a-z0-9-]{0,62}$"
     Description: The organization slug on the platform
+  Organizations:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: More organization slugs on the same platform this account deploys for, comma separated; empty trusts Organization alone
   OidcProviderArn:
     Type: String
     Default: ""
@@ -17,6 +21,7 @@ Parameters:
 
 Conditions:
   CreateProvider: !Equals [!Ref OidcProviderArn, ""]
+  MoreOrganizations: !Not [!Equals [!Join ["", !Ref Organizations], ""]]
 
 Resources:
   Provider:
@@ -93,7 +98,7 @@ Resources:
                 "Action": "sts:AssumeRoleWithWebIdentity",
                 "Condition": {
                   "StringEquals": {"${Host}:aud": "sts.amazonaws.com"},
-                  "StringLike": {"${Host}:sub": "org:${Organization}:*"}
+                  "StringLike": {"${Host}:sub": ["org:${Trusted}:*"]}
                 }
               },
               {
@@ -103,8 +108,8 @@ Resources:
                 "Condition": {
                   "StringEquals": {"${Host}:aud": "sts.amazonaws.com"},
                   "StringLike": {
-                    "${Host}:sub": "org:${Organization}:*",
-                    "aws:RequestTag/action-platform:prefix": "ap-${Organization}-*"
+                    "${Host}:sub": ["org:${Trusted}:*"],
+                    "aws:RequestTag/action-platform:prefix": ["ap-${Prefixes}-*"]
                   },
                   "ForAllValues:StringEquals": {"aws:TagKeys": ["action-platform:prefix"]}
                 }
@@ -113,6 +118,18 @@ Resources:
           }
         - Host: !Select [1, !Split ["https://", !Ref IssuerUrl]]
           ProviderArn: !If [CreateProvider, !Ref Provider, !Ref OidcProviderArn]
+          Trusted: !Join
+            - ':*", "org:'
+            - !If
+              - MoreOrganizations
+              - !Split [",", !Join [",", [!Ref Organization, !Join [",", !Ref Organizations]]]]
+              - [!Ref Organization]
+          Prefixes: !Join
+            - '-*", "ap-'
+            - !If
+              - MoreOrganizations
+              - !Split [",", !Join [",", [!Ref Organization, !Join [",", !Ref Organizations]]]]
+              - [!Ref Organization]
       Tags:
         - Key: action-platform:managed
           Value: "true"
@@ -211,11 +228,56 @@ Resources:
                 Resource:
                   - arn:aws:s3:::aws-sam-cli-managed-default-*
                   - arn:aws:s3:::aws-sam-cli-managed-default-*/*
+              - Sid: AmplifyListApps
+                Effect: Allow
+                Action: amplify:ListApps
+                Resource: "*"
+              - Sid: AmplifyCreateAppWithItsOwnPrefix
+                Effect: Allow
+                Action:
+                  - amplify:CreateApp
+                  - amplify:TagResource
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: AmplifyCreateBranchWithItsOwnPrefix
+                Effect: Allow
+                Action: amplify:CreateBranch
+                Resource: !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*/branches/*"
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: AmplifyOwnAppsAndBranches
+                Effect: Allow
+                Action:
+                  - amplify:GetApp
+                  - amplify:UpdateApp
+                  - amplify:DeleteApp
+                  - amplify:ListBranches
+                  - amplify:GetBranch
+                  - amplify:UpdateBranch
+                  - amplify:DeleteBranch
+                  - amplify:ListTagsForResource
+                Resource: !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: AmplifyDeploymentsAndJobs
+                Effect: Allow
+                Action:
+                  - amplify:CreateDeployment
+                  - amplify:StartDeployment
+                  - amplify:ListJobs
+                  - amplify:GetJob
+                Resource:
+                  - !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*/branches/*/deployments/*"
+                  - !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*/branches/*/jobs/*"
 
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "2"
+    Value: "3"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn
