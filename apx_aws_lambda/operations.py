@@ -76,12 +76,17 @@ class LambdaOperations(TargetOperations):
         if previous is not None and new != previous and weight < 100:
             parts.alias.point(previous, {new: weight / 100})
 
-        data = {"new_version": new, "previous_version": previous or new}
+        unchanged = previous is None or new == previous
+        data = (
+            {"new_version": new, "unchanged": True}
+            if unchanged
+            else {"new_version": new, "previous_version": previous}
+        )
 
         if not result.ok:
             return OperationResult(False, result.error or "deploy failed", new, data)
 
-        if previous is None or new == previous:
+        if unchanged:
             return OperationResult(
                 True, f"version {new} is live; nothing changed", new, data
             )
@@ -104,7 +109,15 @@ class LambdaOperations(TargetOperations):
             )
 
         if primary is None:
-            return OperationResult(True, f"{new} is the only version", new)
+            if now["version"] != new or now["weights"]:
+                parts.alias.point(new)
+
+            return OperationResult(
+                True,
+                f"{new} already serves 100%; nothing to shift",
+                new,
+                {"new_version": new},
+            )
 
         parts.alias.point(primary, {new: weight / 100})
 
@@ -142,6 +155,18 @@ class LambdaOperations(TargetOperations):
     def _rollback(self, ctx, spec, parts) -> OperationResult:
         now = parts.alias.read()
         new = self._new(ctx, now)
+
+        if ctx.data.get("unchanged"):
+            if now["weights"]:
+                parts.alias.point(now["version"])
+
+            return OperationResult(
+                True,
+                f"this deploy published no new version; {now['version']} stays live",
+                now["version"],
+                {"previous_version": now["version"]},
+            )
+
         previous = self._previous(ctx, now, new)
 
         if previous is None:
@@ -222,7 +247,7 @@ class LambdaOperations(TargetOperations):
     def _previous(self, ctx: OperationContext, now: dict, new: str) -> str | None:
         known = ctx.data.get("previous_version")
 
-        if known:
+        if known and str(known) != new:
             return str(known)
 
         return now["version"] if now["version"] != new else None

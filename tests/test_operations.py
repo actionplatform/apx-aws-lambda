@@ -48,7 +48,7 @@ class OperationsTest(unittest.TestCase):
         self.calls.append([Path(args[0]).name, *args[1:]])
         key = " ".join(args[1:3])
 
-        if args[0].endswith("sam") and args[1] == "deploy" and self.alias:
+        if args[0].endswith("sam") and args[1] == "deploy":
             self.alias = {"version": self.published, "weights": {}}
 
         if key == "lambda get-alias":
@@ -67,6 +67,14 @@ class OperationsTest(unittest.TestCase):
         if key == "lambda update-alias":
             version = args[args.index("--function-version") + 1]
             routing = json.loads(args[args.index("--routing-config") + 1])
+
+            if version in routing["AdditionalVersionWeights"]:
+                raise shell.DeployError(
+                    "/usr/local/bin/aws lambda failed: An error occurred "
+                    "(InvalidParameterValueException) when calling the UpdateAlias "
+                    f"operation: Invalid function version {version}. Function version "
+                    f"{version} is already included in routing configuration."
+                )
             self.alias = {
                 "version": version,
                 "weights": routing["AdditionalVersionWeights"],
@@ -225,6 +233,90 @@ class OperationsTest(unittest.TestCase):
         self.alias = {"version": "1", "weights": {}}
 
         self.assertFalse(self.ops().rollback(self.ctx()).ok)
+
+    def blue_green(self, **options):
+        ops = self.ops(**options)
+        data: dict = {}
+        results = []
+
+        for name, params in (
+            ("deploy_new", {"weight": 0}),
+            ("health", {}),
+            ("shift", {"weight": 10}),
+            ("shift", {"weight": 100}),
+            ("retire_old", {}),
+        ):
+            result = getattr(ops, name)(self.ctx(params=params, data=dict(data)))
+            results.append(result)
+            data.update(result.data)
+
+        return results, data
+
+    def test_a_first_deploy_finishes_blue_green_on_its_only_version(self):
+        self.alias = None
+        self.published = "1"
+        self.versions = ["1"]
+        results, data = self.blue_green()
+
+        self.assertEqual(
+            [r.ok for r in results], [True] * 5, [r.detail for r in results]
+        )
+        self.assertTrue(data["unchanged"])
+        self.assertIn("nothing to shift", results[2].detail)
+        self.assertEqual(self.alias, {"version": "1", "weights": {}})
+
+    def test_a_redeploy_of_the_same_code_shifts_nothing(self):
+        self.published = "1"
+        results, data = self.blue_green()
+
+        self.assertEqual(
+            [r.ok for r in results], [True] * 5, [r.detail for r in results]
+        )
+        self.assertNotIn("previous_version", data)
+        self.assertEqual(self.alias, {"version": "1", "weights": {}})
+        routed = [c for c in self.calls if c[1:3] == ["lambda", "update-alias"]]
+        self.assertTrue(
+            all('"1"' not in c[c.index("--routing-config") + 1] for c in routed)
+        )
+
+    def test_a_new_version_goes_blue_green_to_full_traffic(self):
+        results, data = self.blue_green()
+
+        self.assertEqual([r.ok for r in results], [True] * 5)
+        self.assertEqual(data["previous_version"], "1")
+        self.assertEqual(self.alias, {"version": "2", "weights": {}})
+
+    def test_shift_never_routes_the_alias_to_its_own_version(self):
+        result = self.ops().shift(
+            self.ctx(
+                params={"weight": 10},
+                data={"new_version": "1", "previous_version": "1"},
+            )
+        )
+
+        self.assertTrue(result.ok, result.detail)
+        self.assertEqual(self.alias, {"version": "1", "weights": {}})
+
+    def test_the_alias_drops_a_weight_on_its_primary_version(self):
+        self.ops().deploy_new(self.ctx(params={"weight": 100}))
+        target = LambdaTarget()
+        spec = target.spec(self.ctx().deploy)
+        parts = target.parts(
+            spec, target.credentials(self.ctx().deploy, spec).access(spec)
+        )
+        parts.alias.point("2", {"2": 0.1})
+
+        self.assertEqual(self.alias, {"version": "2", "weights": {}})
+
+    def test_rolling_back_a_deploy_that_changed_nothing_keeps_the_live_version(self):
+        self.alias = {"version": "2", "weights": {}}
+        result = self.ops().rollback(
+            self.ctx(data={"new_version": "2", "unchanged": True})
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(self.alias, {"version": "2", "weights": {}})
+        self.assertIn("stays live", result.detail)
 
     def test_health_passes_a_version_without_errors_or_throttles(self):
         self.alias = {"version": "1", "weights": {"2": 0.1}}
