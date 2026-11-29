@@ -1,3 +1,9 @@
+## v1.8.0 — 2026-11-29
+
+### Features
+- **connect:** the connect stack trusts several organizations of one platform in one AWS account: `Organizations` (comma separated, default empty) adds slugs next to `Organization`, rendered as lists in the trust `sub` and the TagSession prefix. Existing stacks update with no new input. **Connect AWS** and `aws-lambda connect` read the slugs the stack already trusts and pass them back, so a second organization connecting keeps the first. `TemplateVersion` 3 (#92)
+- **connect:** the deploy role may create and run Amplify Hosting apps and branches tagged with the app's prefix, and their deployments and jobs, for the `aws/amplify` target (#92)
+
 ## v1.7.1 — 2026-11-29
 
 ### Bug Fixes
