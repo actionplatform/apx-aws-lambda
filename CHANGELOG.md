@@ -1,3 +1,13 @@
+## v1.6.1 — 2026-11-29
+
+### Bug Fixes
+- **strategies:** a blue-green or canary rollout whose deploy publishes no new version (a first deploy, or a redeploy of identical code) no longer fails at the first shift with `InvalidParameterValueException: Function version 1 is already included in routing configuration`; the shift reports the version already serves 100%, rollback keeps it live, and the alias never routes a weight to its own primary version (#81)
+
+## v1.6.0 — 2026-11-29
+
+### Features
+- **readiness:** samconfig.toml and template.yaml are read through `ctx.files` when the context has it, so on the platform readiness reads the release through the code host instead of downloading it; `sam validate --lint` runs on template.yaml alone when the repository is not on disk. Older action-platform reads `ctx.repo_root` as before (#78)
+
 ## v1.5.2 — 2026-11-28
 
 ### Documentation
@@ -35,11 +45,6 @@
 - ignore the build directory
 
 # Changelog
-
-## v1.6.0 — 2026-11-29
-
-### Features
-- **readiness:** samconfig.toml and template.yaml are read through `ctx.files` when the context has it, so on the platform readiness reads the release through the code host instead of downloading it; `sam validate --lint` runs on template.yaml alone when the repository is not on disk. Older action-platform reads `ctx.repo_root` as before (#78)
 
 ## v1.3.0 — 2026-09-27
 
