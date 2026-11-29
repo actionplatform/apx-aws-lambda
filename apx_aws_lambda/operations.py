@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from action_platform.abc import TargetOperations
 from action_platform.core.exception import DeployError
 from action_platform.core.rollout.operations import OperationContext, OperationResult
+from action_platform.logging import emit
 
+from apx_aws_lambda.checks import ALIAS_FIX, NO_ALIAS
 from apx_aws_lambda.stack import outputs_of, url_of
 
 if TYPE_CHECKING:
@@ -44,7 +47,7 @@ class LambdaOperations(TargetOperations):
         return self._run(ctx, self._shift)
 
     def replace(self, ctx: OperationContext) -> OperationResult:
-        return self._run(ctx, self._shift)
+        return self._run(ctx, self._replace)
 
     def retire_old(self, ctx: OperationContext) -> OperationResult:
         return self._run(ctx, self._retire_old)
@@ -59,19 +62,58 @@ class LambdaOperations(TargetOperations):
         return self._run(ctx, self._status)
 
     def _run(self, ctx: OperationContext, step) -> OperationResult:
+        emit(
+            f"aws/lambda {ctx.operation or step.__name__.strip('_')} {ctx.params or ''}"
+        )
+
         try:
             spec = self.target.spec(ctx.deploy)
             access = self.target.credentials(ctx.deploy, spec).access(spec)
-
-            return step(ctx, spec, self.target.parts(spec, access))
+            emit(f"function {spec.function} in {spec.region or 'the default region'}")
+            result = step(ctx, spec, self.target.parts(spec, access))
         except DeployError as e:
-            return OperationResult(False, str(e)[-500:])
+            result = OperationResult(False, str(e)[-500:])
+
+        emit(("ok: " if result.ok else "failed: ") + result.detail)
+
+        return result
+
+    def _weighted(self, spec) -> None:
+        if not spec.takes_alias:
+            raise DeployError(f"{NO_ALIAS}. To fix: {ALIAS_FIX}")
+
+    def _replace(self, ctx, spec, parts) -> OperationResult:
+        if ctx.data.get("new_version") or ctx.external_ref:
+            return self._shift(ctx, spec, parts)
+
+        upto = int(ctx.params.get("upto", ctx.params.get("weight", 100)))
+
+        return self._deploy_new(
+            replace(ctx, params={"weight": upto}),
+            spec,
+            parts,
+        )
 
     def _deploy_new(self, ctx, spec, parts) -> OperationResult:
+        weight = int(ctx.params.get("weight", 100))
+
+        if not spec.takes_alias:
+            if weight < 100:
+                self._weighted(spec)
+
+            result = self.target.deploy(ctx.deploy)
+
+            if not result.ok:
+                return OperationResult(False, result.error or "deploy failed")
+
+            return OperationResult(
+                True, "deployed; the function has no live alias, so $LATEST serves"
+            )
+
         previous = self._current(parts)
+        emit(f"live serves {previous}" if previous else "no live alias yet")
         result = self.target.deploy(ctx.deploy)
         new = parts.alias.read()["version"]
-        weight = int(ctx.params.get("weight", 100))
 
         if previous is not None and new != previous and weight < 100:
             parts.alias.point(previous, {new: weight / 100})
@@ -86,6 +128,14 @@ class LambdaOperations(TargetOperations):
         if not result.ok:
             return OperationResult(False, result.error or "deploy failed", new, data)
 
+        if previous is None:
+            return OperationResult(
+                True,
+                f"version {new} is the first behind the live alias and serves 100%",
+                new,
+                data,
+            )
+
         if unchanged:
             return OperationResult(
                 True, f"version {new} is live; nothing changed", new, data
@@ -96,6 +146,7 @@ class LambdaOperations(TargetOperations):
         )
 
     def _shift(self, ctx, spec, parts) -> OperationResult:
+        self._weighted(spec)
         weight = int(ctx.params.get("weight", ctx.params.get("upto", 100)))
         now = parts.alias.read()
         new = self._new(ctx, now)
@@ -129,6 +180,11 @@ class LambdaOperations(TargetOperations):
         )
 
     def _retire_old(self, ctx, spec, parts) -> OperationResult:
+        if not spec.takes_alias:
+            return OperationResult(
+                True, "no live alias: $LATEST serves, nothing to retire"
+            )
+
         now = parts.alias.read()
         new = self._new(ctx, now)
         parts.alias.point(new)
@@ -153,6 +209,7 @@ class LambdaOperations(TargetOperations):
         )
 
     def _rollback(self, ctx, spec, parts) -> OperationResult:
+        self._weighted(spec)
         now = parts.alias.read()
         new = self._new(ctx, now)
 
@@ -187,6 +244,7 @@ class LambdaOperations(TargetOperations):
         )
 
     def _health(self, ctx, spec, parts) -> OperationResult:
+        self._weighted(spec)
         new = self._new(ctx, parts.alias.read())
         options = spec.options
         found = parts.alias.errors(new, options.health_window)
@@ -222,6 +280,7 @@ class LambdaOperations(TargetOperations):
         )
 
     def _status(self, ctx, spec, parts) -> OperationResult:
+        self._weighted(spec)
         now = parts.alias.read()
         shares = ", ".join(f"{v} {round(w * 100)}%" for v, w in now["weights"].items())
         detail = f"live serves {now['version']}" + (

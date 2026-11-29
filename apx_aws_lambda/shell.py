@@ -13,6 +13,7 @@ from typing import Any
 
 from action_platform.core.exception import DeployError
 from action_platform.core.process import stream
+from action_platform.logging import emit
 
 MODULES = {"aws": "awscli", "sam": "samcli"}
 
@@ -71,6 +72,23 @@ def run(
     return result.stdout
 
 
+SECRET_FLAGS = ("token", "secret", "password")
+
+
+def shown(args: tuple[str, ...]) -> list[str]:
+    """`args` as the job log may show them: the value after a token, secret or password flag masked."""
+    out: list[str] = []
+
+    for i, arg in enumerate(args):
+        previous = args[i - 1] if i else ""
+        hidden = previous.startswith("--") and any(
+            word in previous for word in SECRET_FLAGS
+        )
+        out.append("***" if hidden else arg)
+
+    return out
+
+
 def aws(
     *args: str,
     region: str | None = None,
@@ -87,6 +105,7 @@ def aws(
     if region:
         command += ["--region", region]
 
+    emit("$ aws " + " ".join(shown(args)))
     out = run(command, cwd=cwd, env=env)
 
     return json.loads(out) if out.strip() else {}

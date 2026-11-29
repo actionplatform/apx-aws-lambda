@@ -17,6 +17,7 @@ from action_platform.core.naming import aws_prefix, fit
 
 BOUNDARY = "policy/action-platform/ActionPlatformAppBoundary"
 TEMPLATE = "template.yaml"
+ALIAS_LINE = re.compile(r"^\s*AutoPublishAlias:\s*['\"]?live['\"]?\s*$", re.M)
 PREFIX_TAG = "action-platform:prefix"
 FUNCTION_MAX = 64
 FUNCTION_SUFFIX = "-api"
@@ -206,6 +207,10 @@ class Spec:
     @property
     def template_text(self) -> str:
         return self.files.read_text(TEMPLATE) or ""
+
+    @property
+    def takes_alias(self) -> bool:
+        return bool(ALIAS_LINE.search(self.template_text))
 
     @property
     def takes_boundary(self) -> bool:
