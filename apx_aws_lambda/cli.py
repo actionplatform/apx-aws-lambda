@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
+from action_platform.core.exception import DeployError
 from rich.console import Console
 from rich.table import Table
 
@@ -30,6 +31,31 @@ def _table(columns: list[str], rows: list[list[str]]) -> None:
     console.print(table)
 
 
+def trusted(stack_name: str, region: str, organization: str) -> list[str]:
+    """The organizations the connect stack already trusts besides `organization`; none when there is no stack yet."""
+    try:
+        data = shell.aws(
+            "cloudformation",
+            "describe-stacks",
+            "--stack-name",
+            stack_name,
+            region=region,
+        )
+    except DeployError:
+        return []
+
+    params = {
+        p["ParameterKey"]: p.get("ParameterValue") or ""
+        for p in (data.get("Stacks") or [{}])[0].get("Parameters") or []
+    }
+    found = [
+        params.get("Organization", ""),
+        *params.get("Organizations", "").split(","),
+    ]
+
+    return sorted({s.strip() for s in found if s.strip()} - {organization})
+
+
 @app.command("connect")
 def connect(
     issuer: str = typer.Argument(..., help="The platform's public url"),
@@ -39,8 +65,17 @@ def connect(
     oidc_provider_arn: str = typer.Option(
         "", help="An IAM OIDC provider for the platform that already exists"
     ),
+    organizations: str | None = typer.Option(
+        None,
+        help="More organization slugs to trust, comma separated; default keeps the ones the stack already trusts",
+    ),
 ) -> None:
-    """Connect the AWS account the CLI is logged in to: the IAM-only stack, once."""
+    """Connect the AWS account the CLI is logged in to: the IAM-only stack, once per account, and again for each more organization."""
+    more = (
+        organizations
+        if organizations is not None
+        else ",".join(trusted(stack_name, region, organization))
+    )
     shell.run(
         [
             *shell.require("aws", "https://aws.amazon.com/cli/"),
@@ -59,6 +94,7 @@ def connect(
             f"IssuerUrl={issuer.rstrip('/')}",
             f"Organization={organization}",
             f"OidcProviderArn={oidc_provider_arn}",
+            f"Organizations={more}",
         ]
     )
     data = shell.aws(
