@@ -1,3 +1,8 @@
+## v1.9.1 — 2026-11-29
+
+### Bug Fixes
+- **overlay:** `web/go/grpc` is excluded from aws/lambda: gRPC needs HTTP/2 on its own port, and API Gateway HTTP API serves HTTP/1.1 only. The overlay index declares it, and readiness (`template.supported`) and preflight stop with the reason (#100)
+
 ## v1.9.0 — 2026-11-29
 
 ### Features
