@@ -32,7 +32,7 @@ class TemplateCheck(Readiness):
     id = "template.present"
 
     def run(self, spec: Spec) -> Check:
-        if spec.template.exists():
+        if spec.has_template:
             return Check(self.id, True, "template.yaml is there")
 
         return Check(
@@ -247,7 +247,7 @@ def role_of(arn: str) -> str | None:
 
 
 def layers_of(spec: Spec, region: str) -> list[str]:
-    text = spec.template.read_text(errors="replace").replace("${AWS::Region}", region)
+    text = spec.template_text.replace("${AWS::Region}", region)
 
     return sorted(
         set(re.findall(r"arn:aws:lambda:[\w-]+:\d{12}:layer:[\w-]+:\d+", text))

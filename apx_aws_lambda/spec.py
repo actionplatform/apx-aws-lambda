@@ -1,4 +1,6 @@
-"""What one call is about, resolved once from the target's options, the context and `samconfig.toml`: the scope, the stack, the region, and — for a connected account — the app's prefix, deploy role and boundary. Nothing here talks to AWS."""
+"""What one call is about, resolved once from the target's options, the context and `samconfig.toml`: the scope, the stack, the region, and — for a connected account — the app's prefix, deploy role and boundary. Nothing here talks to AWS.
+
+The repository is read through `ctx.files` when the context has it: on the platform that reads the release through the code host, and only a build puts the files on disk."""
 
 from __future__ import annotations
 
@@ -7,13 +9,14 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 from action_platform.core.naming import aws_prefix, fit
 
 BOUNDARY = "policy/action-platform/ActionPlatformAppBoundary"
+TEMPLATE = "template.yaml"
 PREFIX_TAG = "action-platform:prefix"
 FUNCTION_MAX = 64
 FUNCTION_SUFFIX = "-api"
@@ -56,9 +59,35 @@ class Connected:
         return role_path(self.prefix)
 
 
+class Files(Protocol):
+    def exists(self, path: str) -> bool: ...
+
+    def read_text(self, path: str) -> str | None: ...
+
+
+class Disk:
+    """The files under a directory, for a context from before `ctx.files`."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def exists(self, path: str) -> bool:
+        return (self.root / path).exists()
+
+    def read_text(self, path: str) -> str | None:
+        file = self.root / path
+
+        return (
+            file.read_text(encoding="utf-8", errors="replace")
+            if file.is_file()
+            else None
+        )
+
+
 @dataclass(frozen=True)
 class Spec:
-    root: Path
+    context: Context
+    files: Files
     scope: str
     version: str
     options: Options
@@ -67,17 +96,33 @@ class Spec:
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
-        path = ctx.repo_root / options.config
-        samconfig = tomllib.loads(path.read_text()) if path.exists() else {}
+        files = getattr(ctx, "files", None) or Disk(ctx.repo_root)
+        text = files.read_text(options.config)
 
         return cls(
-            root=ctx.repo_root,
+            context=ctx,
+            files=files,
             scope=ctx.stage or "",
             version=ctx.next_version,
             options=options,
             connected=_connected(ctx, options),
-            samconfig=samconfig,
+            samconfig=tomllib.loads(text) if text is not None else {},
         )
+
+    @property
+    def root(self) -> Path:
+        """The repository on disk: on the platform, touching it is what downloads the release."""
+        return self.context.repo_root
+
+    @property
+    def local(self) -> Path | None:
+        """The repository's directory when its files already are on disk, without fetching anything."""
+        if isinstance(self.files, Disk):
+            return self.files.root
+
+        found = getattr(self.files, "root", None)
+
+        return found if isinstance(found, Path) else None
 
     @property
     def config_env(self) -> str:
@@ -85,7 +130,7 @@ class Spec:
 
     @property
     def params(self) -> dict[str, Any]:
-        if not (self.root / self.options.config).exists():
+        if not self.files.exists(self.options.config):
             raise DeployError(
                 f"{self.options.config} not found: apply the aws/lambda overlay first"
             )
@@ -152,11 +197,19 @@ class Spec:
 
     @property
     def template(self) -> Path:
-        return self.root / "template.yaml"
+        return self.root / TEMPLATE
+
+    @property
+    def has_template(self) -> bool:
+        return self.files.exists(TEMPLATE)
+
+    @property
+    def template_text(self) -> str:
+        return self.files.read_text(TEMPLATE) or ""
 
     @property
     def takes_boundary(self) -> bool:
-        text = self.template.read_text(errors="replace")
+        text = self.template_text
 
         return "PermissionsBoundaryArn" in text and "RolePath" in text
 

@@ -455,6 +455,60 @@ class LambdaTargetTest(unittest.TestCase):
         self.assertIn("overlay", str(caught.exception))
 
 
+class Remote:
+    """The release as a code host answers it: nothing on disk."""
+
+    def __init__(self, files: dict[str, str]) -> None:
+        self.files = files
+
+    def exists(self, path: str) -> bool:
+        return path in self.files
+
+    def read_text(self, path: str) -> str | None:
+        return self.files.get(path)
+
+
+class FilesTest(unittest.TestCase):
+    def test_readiness_reads_the_release_through_ctx_files(self):
+        ctx = Context(
+            repo_root=Path("/nonexistent/release"), next_version="1.2.0", stage="dev"
+        )
+        ctx.files = Remote(
+            {"samconfig.toml": SAMCONFIG, "template.yaml": "Resources: {}\n"}
+        )
+        validated: list[str] = []
+
+        def run(args, cwd=None, env=None):
+            if args[1:3] == ["validate", "--lint"]:
+                validated.append((Path(cwd) / "template.yaml").read_text())
+
+            if " ".join(args[1:3]) == "sts get-caller-identity":
+                return json.dumps({"Account": "1", "Arn": "arn:aws:iam::1:user/u"})
+
+            return "{}"
+
+        with mock.patch.multiple(
+            shell, run=run, require=lambda tool, hint: [f"/usr/bin/{tool}"]
+        ):
+            checks = {c.id: c for c in LambdaTarget(region="us-east-1").readiness(ctx)}
+
+        self.assertTrue(checks["template.present"].ok)
+        self.assertEqual(checks["stack.name"].detail, "shop-dev")
+        self.assertTrue(checks["template.valid"].ok)
+        self.assertEqual(validated, ["Resources: {}\n"])
+
+    def test_a_release_without_template_yaml_stops_at_the_overlay(self):
+        ctx = Context(repo_root=Path("/nonexistent/release"), stage="dev")
+        ctx.files = Remote({"samconfig.toml": SAMCONFIG})
+
+        with mock.patch.multiple(
+            shell, run=lambda *a, **k: "{}", require=lambda tool, hint: [tool]
+        ):
+            checks = {c.id: c for c in LambdaTarget().readiness(ctx)}
+
+        self.assertFalse(checks["template.present"].ok)
+
+
 class PluginTest(unittest.TestCase):
     def test_overlays_and_tools(self):
         tmp = TemporaryDirectory()

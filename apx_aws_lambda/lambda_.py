@@ -105,7 +105,7 @@ class LambdaTarget(DeployTarget):
         shell.require("aws", "https://aws.amazon.com/cli/")
         spec = self.spec(ctx)
 
-        if not spec.template.exists():
+        if not spec.has_template:
             raise DeployError(
                 "template.yaml not found: apply the aws/lambda overlay first"
             )

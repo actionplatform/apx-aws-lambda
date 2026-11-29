@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Sam
-from apx_aws_lambda.spec import Spec
+from apx_aws_lambda.spec import TEMPLATE, Spec
 
 HINT = "pip install aws-sam-cli"
 
@@ -46,8 +49,15 @@ class SamCli(Sam):
         shell.run(args, cwd=self.spec.root, env=self.env)
 
     def validate(self) -> None:
-        shell.run(
-            [*shell.require("sam", ""), "validate", "--lint"],
-            cwd=self.spec.root,
-            env=self.env,
-        )
+        """`sam validate --lint` where the repository is when it is on disk, else on template.yaml alone, so a readiness check never downloads the release."""
+        args = [*shell.require("sam", ""), "validate", "--lint"]
+
+        if self.spec.local is not None:
+            shell.run(args, cwd=self.spec.local, env=self.env)
+            return
+
+        with tempfile.TemporaryDirectory(prefix="apx-sam-") as folder:
+            (Path(folder) / TEMPLATE).write_text(
+                self.spec.template_text, encoding="utf-8"
+            )
+            shell.run(args, cwd=Path(folder), env=self.env)
