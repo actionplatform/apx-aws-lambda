@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from action_platform.core.exception import DeployError
-from action_platform.logging import logger
+from action_platform.runtime.logging import logger
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Stack

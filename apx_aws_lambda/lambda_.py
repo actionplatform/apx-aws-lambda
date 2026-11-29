@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from action_platform.abc import DeployTarget, TargetOperations
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
-from action_platform.logging import emit
+from action_platform.runtime.logging import emit
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Alias, Credentials, Health, Sam, Stack
