@@ -619,18 +619,6 @@ class OperationsTest(unittest.TestCase):
 
         return RuntimeCheck().run(LambdaTarget().spec(self.ctx().deploy))
 
-    def test_readiness_refuses_a_ruby_newer_than_the_runtime(self):
-        found = self.runtime_check(
-            "ruby3.3", {"Gemfile": 'source "x"\nruby ">= 4.0"\n'}
-        )
-
-        self.assertFalse(found.ok)
-        self.assertTrue(found.blocking)
-        self.assertEqual(found.id, "runtime.ruby")
-        self.assertIn("needs Ruby 4.0", found.detail)
-        self.assertIn("ruby3.3", found.detail)
-        self.assertIn("docker", found.fix)
-
     def test_with_a_runtime_setting_the_template_must_run_it(self):
         drift = self.runtime_check(
             "python3.14", {"platform.toml": '[project]\nruntime = "python3.12"\n'}
@@ -644,19 +632,6 @@ class OperationsTest(unittest.TestCase):
         self.assertIn("python3.14", drift.detail)
         self.assertIn("Settings › Runtime", drift.fix)
         self.assertTrue(same.ok)
-
-    def test_readiness_refuses_a_ruby_version_file_newer_than_the_runtime(self):
-        self.assertFalse(self.runtime_check("ruby3.3", {".ruby-version": "3.4.1\n"}).ok)
-
-    def test_readiness_passes_a_ruby_the_runtime_covers(self):
-        self.assertTrue(
-            self.runtime_check("ruby3.3", {"Gemfile": 'ruby ">= 3.3"\n'}).ok
-        )
-        self.assertTrue(
-            self.runtime_check(
-                "ruby3.4", {"Gemfile": 'ruby ">= 3.3"\n', ".ruby-version": "3.3\n"}
-            ).ok
-        )
 
     def test_readiness_refuses_a_python_newer_than_the_runtime(self):
         found = self.runtime_check("python3.12", {".python-version": "3.14\n"})

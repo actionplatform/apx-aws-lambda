@@ -1,6 +1,6 @@
 # Deploy — AWS Lambda (SAM)
 
-Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64; Ruby and Node on the arch of the machine that builds them, since their native gems and addons compile there, through the `Architecture` parameter) behind an HTTP API Gateway, the same way in every language: the **Lambda Web Adapter** layer starts the app as an HTTP server on `$PORT` (8080) and proxies the API Gateway events to it. `sam build` follows the one-line `Makefile` the overlay left — `ap-build package` — which assembles the app, its dependencies and `run.sh` (`exec <start command>`) into the function's artifact:
+Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64; Node on the arch of the machine that builds it, since its native addons compile there, through the `Architecture` parameter) behind an HTTP API Gateway, the same way in every language: the **Lambda Web Adapter** layer starts the app as an HTTP server on `$PORT` (8080) and proxies the API Gateway events to it. `sam build` follows the one-line `Makefile` the overlay left — `ap-build package` — which assembles the app, its dependencies and `run.sh` (`exec <start command>`) into the function's artifact:
 
 | Language | Runtime | `ap-build package` | `run.sh` |
 |---|---|---|---|
@@ -8,10 +8,11 @@ Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64; Ruby and Node on the 
 | Node | `nodejs26.x` | `dist/` and the pruned `node_modules` | `node dist/server.js` |
 | Java, Kotlin | `java25` | `target/*.jar` as `app.jar` | `java -jar app.jar --server.port=$PORT` |
 | Go | `provided.al2023` | one static binary named `bootstrap` from `./cmd/server` | — the binary itself; the adapter runs as an extension |
-| Ruby | `ruby3.3` | the app and `vendor/bundle` without development/test gems | `rackup -s webrick -p $PORT` |
 | PHP | `provided.al2023` | the app and its production `vendor/` under `app/`, a static PHP CLI for arm64 as `bin/php` | `bootstrap`: `php -S 0.0.0.0:$PORT -t public`; writable paths (Laravel's storage and caches, SQLite) under `/tmp` |
 | Rust | `provided.al2023` | one static musl binary named `bootstrap` (`[build] bin` picks it when the crate has several) | — the binary itself |
 | C# | `provided.al2023` | a self-contained `dotnet publish` for `linux-arm64` of the `Microsoft.NET.Sdk.Web` project (`[build] project` picks it) | `bootstrap` runs the published executable |
+
+Ruby apps do not run on aws/lambda: native gems built on the platform's Debian worker need a newer glibc than Lambda's Amazon Linux 2023. Deploy them with docker.
 
 `[build] start` (or `[build] package`, `[build] main`) in `platform.toml` overrides the language's default. `ap-build` comes with the platform's worker and with the `build-<language>` images; `pip install "ap-build @ git+https://github.com/actionplatform/images-base@v0.5.0"` puts it on a machine.
 
@@ -39,7 +40,7 @@ sam deploy
 sam deploy --config-env prod
 ```
 
-Python wheels are fetched for the Lambda platform, and Go, Java, Kotlin and C# cross-build from Windows. A Node or Ruby dependency with native code, PHP without a local PHP, and Rust without `cargo-zigbuild` build in the language's build image instead, the one the platform builds with:
+Python wheels are fetched for the Lambda platform, and Go, Java, Kotlin and C# cross-build from Windows. A Node dependency with native code, PHP without a local PHP, and Rust without `cargo-zigbuild` build in the language's build image instead, the one the platform builds with:
 
 ```powershell
 docker run --rm -v "${PWD}:/w" ghcr.io/actionplatform/build-<language> sam-build

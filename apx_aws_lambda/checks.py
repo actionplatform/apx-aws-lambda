@@ -49,9 +49,19 @@ def project_of(spec: Spec) -> dict[str, Any]:
     return project if isinstance(project, dict) else {}
 
 
+UNSUPPORTED = {
+    "ruby": "aws/lambda does not run Ruby apps: native gems built on the platform's Debian worker need a newer glibc than Lambda's Amazon Linux 2023 provides",
+}
+
+
 def excluded(spec: Spec) -> str | None:
-    """Why this app's template cannot run on aws/lambda, from the overlay's `excludes`, or None."""
+    """Why this app cannot run on aws/lambda, from its language or the overlay's `excludes`, or None."""
     project = project_of(spec)
+    language = str(project.get("language") or "")
+
+    if language in UNSUPPORTED:
+        return UNSUPPORTED[language]
+
     parts = [str(project.get(key) or "") for key in ("type", "stack", "template")]
 
     if not all(parts):
@@ -198,7 +208,6 @@ RUNTIMES = (
     Runtime("node", "node", managed(r"nodejs\d+\.x")),
     Runtime("java", "java", managed(r"java\d+(?:\.al2023)?")),
     Runtime("dotnet", "csharp", self_contained("csharp", "dotnet10")),
-    Runtime("ruby", "ruby", managed(r"ruby\d+\.\d+")),
 )
 TEMPLATE_RUNTIME = managed(r"\S+")
 
@@ -419,7 +428,7 @@ def layers_of(spec: Spec, region: str) -> list[str]:
 
 
 class ArchitectureCheck(Readiness):
-    """Whether a Ruby or Node app's function runs on the arch its native dependencies are built for: this host's. None for every other language."""
+    """Whether a Node app's function runs on the arch its native dependencies are built for: this host's. None for every other language."""
 
     id = "template.architecture"
 

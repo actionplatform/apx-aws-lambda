@@ -16,7 +16,7 @@ Parameters:
     Type: String
     Default: arm64
     AllowedValues: [arm64, x86_64]
-    Description: The function's instruction set; Ruby and Node deploy on the arch their native dependencies were built for.
+    Description: The function's instruction set; Node deploys on the arch its native addons were built for.
   DomainName:
     Type: String
     Default: ''
@@ -90,7 +90,7 @@ Resources:
       Runtime: provided.al2023
 {%- else %}
       Handler: run.sh
-{%- set defaults = {"python": "python3.14", "node": "nodejs26.x", "ruby": "ruby3.3"} %}
+{%- set defaults = {"python": "python3.14", "node": "nodejs26.x"} %}
       Runtime: {{ cookiecutter.runtime or defaults.get(cookiecutter.language, "java25") }}
 {%- endif %}
       AutoPublishAlias: live

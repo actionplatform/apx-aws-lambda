@@ -52,16 +52,14 @@ class ArchitectureTest(unittest.TestCase):
     def overrides(self, spec: Spec) -> list[str]:
         return spec.overrides[1].split()
 
-    def test_ruby_and_node_deploy_on_the_build_host_arch(self):
-        for language in ("ruby", "node"):
-            with self.subTest(language=language):
-                overrides = self.overrides(self.spec(language, DECLARED))
+    def test_node_deploys_on_the_build_host_arch(self):
+        overrides = self.overrides(self.spec("node", DECLARED))
 
-                self.assertIn("Architecture=x86_64", overrides)
-                self.assertNotIn("Architecture=arm64", overrides)
+        self.assertIn("Architecture=x86_64", overrides)
+        self.assertNotIn("Architecture=arm64", overrides)
 
     def test_other_languages_keep_the_template_arch(self):
-        for language in ("python", "go", "java", "php", "rust", "csharp"):
+        for language in ("python", "go", "java", "ruby", "php", "rust", "csharp"):
             with self.subTest(language=language):
                 spec = self.spec(language, DECLARED)
 
@@ -69,7 +67,7 @@ class ArchitectureTest(unittest.TestCase):
                 self.assertNotIn("Architecture=x86_64", self.overrides(spec))
 
     def test_a_template_without_the_parameter_gets_no_override(self):
-        spec = self.spec("ruby", FIXED)
+        spec = self.spec("node", FIXED)
 
         self.assertIsNone(spec.architecture)
         self.assertNotIn("Architecture=x86_64", self.overrides(spec))
@@ -84,7 +82,7 @@ class ArchitectureTest(unittest.TestCase):
         self.assertTrue(check.ok)
 
     def test_readiness_refuses_a_template_fixed_to_another_arch(self):
-        check = ArchitectureCheck().run(self.spec("ruby", FIXED))
+        check = ArchitectureCheck().run(self.spec("node", FIXED))
 
         assert check is not None
         self.assertFalse(check.ok)
@@ -94,7 +92,7 @@ class ArchitectureTest(unittest.TestCase):
 
     def test_readiness_passes_a_template_fixed_to_the_host_arch(self):
         check = ArchitectureCheck().run(
-            self.spec("ruby", FIXED.replace("arm64", "x86_64"))
+            self.spec("node", FIXED.replace("arm64", "x86_64"))
         )
 
         assert check is not None

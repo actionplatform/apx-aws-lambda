@@ -191,7 +191,7 @@ class Spec:
 
     @property
     def overrides(self) -> list[str]:
-        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's name, the boundary of a connected account and a Ruby or Node app's Architecture — the CLI flag replaces the file's, so they all go together."""
+        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's name, the boundary of a connected account and a Node app's Architecture — the CLI flag replaces the file's, so they all go together."""
         own = [
             item
             for item in str(self.params.get("parameter_overrides") or "").split()
@@ -304,7 +304,7 @@ class Spec:
 
     @property
     def architecture(self) -> str | None:
-        """The build host's arch for a Ruby or Node app whose template takes the `Architecture` parameter, else None: the template's default stands."""
+        """The build host's arch for a Node app whose template takes the `Architecture` parameter, else None: the template's default stands."""
         if architecture.native(self.language) and architecture.declared(
             self.template_text
         ):
