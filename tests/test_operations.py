@@ -631,6 +631,20 @@ class OperationsTest(unittest.TestCase):
         self.assertIn("ruby3.3", found.detail)
         self.assertIn("docker", found.fix)
 
+    def test_with_a_runtime_setting_the_template_must_run_it(self):
+        drift = self.runtime_check(
+            "python3.14", {"platform.toml": '[project]\nruntime = "python3.12"\n'}
+        )
+        same = self.runtime_check(
+            "python3.12", {"platform.toml": '[project]\nruntime = "python3.12"\n'}
+        )
+
+        self.assertEqual(drift.id, "runtime.template")
+        self.assertTrue(drift.blocking)
+        self.assertIn("python3.14", drift.detail)
+        self.assertIn("Settings › Runtime", drift.fix)
+        self.assertTrue(same.ok)
+
     def test_readiness_refuses_a_ruby_version_file_newer_than_the_runtime(self):
         self.assertFalse(self.runtime_check("ruby3.3", {".ruby-version": "3.4.1\n"}).ok)
 
