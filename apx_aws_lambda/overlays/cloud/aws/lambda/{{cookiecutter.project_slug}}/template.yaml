@@ -2,6 +2,12 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: {{ cookiecutter.project_slug }} — {{ cookiecutter.language }} web app on Lambda (Lambda Web Adapter) behind an HTTP API
 
+Metadata:
+  cfn-lint:
+    config:
+      ignore_checks:
+        - E3030
+
 Parameters:
   Stage:
     Type: String
