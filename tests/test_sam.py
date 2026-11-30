@@ -15,10 +15,13 @@ class BuildTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         (self.root / "Makefile").write_text("build-ApiFunction:\n\tap-build package\n")
         self.calls: list[list[str]] = []
+        self.envs: list[dict[str, str] | None] = []
+        self.template = "      Runtime: nodejs26.x\n"
 
-    def build(self, tools: dict[str, str]) -> list[str]:
+    def build(self, tools: dict[str, str], env=None) -> list[str]:
         def run(args, cwd=None, env=None):
             self.calls.append([Path(args[0]).name, *args[1:]])
+            self.envs.append(env)
             return ""
 
         with (
@@ -27,7 +30,10 @@ class BuildTest(unittest.TestCase):
                 shell, run=run, require=lambda tool, hint: [f"/usr/bin/{tool}"]
             ),
         ):
-            SamCli(SimpleNamespace(root=self.root), SimpleNamespace(env=None)).build()
+            SamCli(
+                SimpleNamespace(root=self.root, template_text=self.template),
+                SimpleNamespace(env=env),
+            ).build()
 
         return self.calls[0]
 
@@ -50,6 +56,26 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(
             self.build({"ap-build": "/usr/bin/ap-build"}), ["sam", "build"]
         )
+
+    def test_python_dependencies_target_the_functions_runtime(self):
+        self.template = "      Runtime: python3.12\n"
+
+        self.build({"make": "/usr/bin/make"}, env={"AWS_REGION": "us-east-1"})
+
+        self.assertEqual(self.envs[0], {"AWS_REGION": "us-east-1", "AP_PYTHON": "3.12"})
+
+    def test_python_runtime_without_granted_env_starts_from_the_process_env(self):
+        self.template = "      Runtime: python3.13\n"
+
+        with mock.patch.dict(sam.os.environ, {"AP_PYTHON": "3.14"}, clear=True):
+            self.build({"make": "/usr/bin/make"})
+
+        self.assertEqual(self.envs[0], {"AP_PYTHON": "3.13"})
+
+    def test_other_runtimes_keep_the_env_as_given(self):
+        self.build({"make": "/usr/bin/make"})
+
+        self.assertIsNone(self.envs[0])
 
 
 class StreamTest(unittest.TestCase):

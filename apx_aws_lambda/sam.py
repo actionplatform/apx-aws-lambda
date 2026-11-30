@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Sam
+from apx_aws_lambda.checks import managed
 from apx_aws_lambda.spec import TEMPLATE, Spec
 
 HINT = "pip install aws-sam-cli"
+PYTHON_RUNTIME = managed(r"python\d+\.\d+")
 
 
 class SamCli(Sam):
@@ -24,15 +27,25 @@ class SamCli(Sam):
     def build(self) -> None:
         builder = shutil.which("ap-build")
 
+        env = self._build_env()
+
         if (
             builder
             and not shutil.which("make")
             and (self.spec.root / "Makefile").is_file()
         ):
-            shell.run([builder, "sam-build"], cwd=self.spec.root, env=self.env)
+            shell.run([builder, "sam-build"], cwd=self.spec.root, env=env)
             return
 
-        shell.run([*self._sam(), "build"], cwd=self.spec.root, env=self.env)
+        shell.run([*self._sam(), "build"], cwd=self.spec.root, env=env)
+
+    def _build_env(self) -> dict[str, str] | None:
+        runtime = PYTHON_RUNTIME(self.spec)
+
+        if runtime is None:
+            return self.env
+
+        return {**(self.env or os.environ), "AP_PYTHON": runtime.removeprefix("python")}
 
     def deploy(self) -> None:
         args = [
