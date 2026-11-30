@@ -317,6 +317,7 @@ class LambdaTarget(DeployTarget):
                 "stack": stack,
                 **{k: str(v) for k, v in outputs.items()},
                 "domains": ",".join(parts.stack.domains()),
+                "resources": ",".join(parts.stack.resource_types()),
             },
         )
 

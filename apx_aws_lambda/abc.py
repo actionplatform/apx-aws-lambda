@@ -53,6 +53,10 @@ class Stack(ABC):
     def domains(self) -> list[str]:
         """The custom domain names the stack's resources own."""
 
+    @abstractmethod
+    def resource_types(self) -> list[str]:
+        """The CloudFormation types of the stack's resources, each once, sorted: what deleting the stack removes."""
+
 
 class Alias(ABC):
     """The function's `live` alias, the one the HTTP API invokes: which version it serves and how traffic splits between two."""

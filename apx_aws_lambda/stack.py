@@ -96,19 +96,29 @@ class CloudFormationStack(Stack):
         return "\n".join(reversed(failed[:MAX_EVENTS])) or None
 
     def domains(self) -> list[str]:
-        rows = self._aws(
+        return [
+            row["PhysicalResourceId"]
+            for row in self._resources()
+            if row.get("ResourceType") in DOMAIN_RESOURCES
+            and row.get("PhysicalResourceId")
+        ]
+
+    def resource_types(self) -> list[str]:
+        return sorted(
+            {
+                row["ResourceType"]
+                for row in self._resources()
+                if row.get("ResourceType")
+            }
+        )
+
+    def _resources(self) -> list[dict]:
+        return self._aws(
             "cloudformation",
             "describe-stack-resources",
             "--stack-name",
             self.spec.stack,
         ).get("StackResources", [])
-
-        return [
-            row["PhysicalResourceId"]
-            for row in rows
-            if row.get("ResourceType") in DOMAIN_RESOURCES
-            and row.get("PhysicalResourceId")
-        ]
 
     def rollback(self) -> None:
         self._aws("cloudformation", "rollback-stack", "--stack-name", self.spec.stack)
