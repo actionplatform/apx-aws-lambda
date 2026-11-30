@@ -168,4 +168,4 @@ class ConnectTaggingTest(unittest.TestCase):
         )
 
     def test_the_template_version_says_the_policy_changed(self):
-        self.assertEqual(self.version, "4")
+        self.assertEqual(self.version, "5")
