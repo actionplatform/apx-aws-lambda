@@ -297,9 +297,8 @@ class LambdaTarget(DeployTarget):
     def diagnose(self, ctx: Context) -> Diagnosis:
         spec = self.spec(ctx)
         stack = spec.stack
-        row = self.parts(
-            spec, self.credentials(ctx, spec).access(spec)
-        ).stack.describe()
+        parts = self.parts(spec, self.credentials(ctx, spec).access(spec))
+        row = parts.stack.describe()
 
         if row is None:
             return Diagnosis(
@@ -314,7 +313,11 @@ class LambdaTarget(DeployTarget):
             target=self.name,
             status=status,
             url=url_of(outputs),
-            details={"stack": stack, **{k: str(v) for k, v in outputs.items()}},
+            details={
+                "stack": stack,
+                **{k: str(v) for k, v in outputs.items()},
+                "domains": ",".join(parts.stack.domains()),
+            },
         )
 
     def delete(self, ctx: Context) -> None:

@@ -10,6 +10,7 @@ from apx_aws_lambda.abc import Access, Stack
 from apx_aws_lambda.spec import Spec
 
 FAILED_CREATION = ("ROLLBACK_COMPLETE", "ROLLBACK_FAILED")
+DOMAIN_RESOURCES = ("AWS::ApiGatewayV2::DomainName", "AWS::ApiGateway::DomainName")
 MAX_EVENTS = 5
 
 
@@ -93,6 +94,21 @@ class CloudFormationStack(Stack):
                 )
 
         return "\n".join(reversed(failed[:MAX_EVENTS])) or None
+
+    def domains(self) -> list[str]:
+        rows = self._aws(
+            "cloudformation",
+            "describe-stack-resources",
+            "--stack-name",
+            self.spec.stack,
+        ).get("StackResources", [])
+
+        return [
+            row["PhysicalResourceId"]
+            for row in rows
+            if row.get("ResourceType") in DOMAIN_RESOURCES
+            and row.get("PhysicalResourceId")
+        ]
 
     def rollback(self) -> None:
         self._aws("cloudformation", "rollback-stack", "--stack-name", self.spec.stack)

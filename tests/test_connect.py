@@ -161,6 +161,19 @@ class ConnectTaggingTest(unittest.TestCase):
             "amplify:TagResource", self.actions("AmplifyCreateAppWithItsOwnPrefix")
         )
 
+    def test_amplify_reads_the_domains_of_its_own_apps_only(self):
+        statement = self.statements["AmplifyOwnAppsAndBranches"]
+
+        self.assertIn(
+            "amplify:ListDomainAssociations", self.actions("AmplifyOwnAppsAndBranches")
+        )
+        self.assertEqual(
+            statement["Condition"]["StringEquals"][
+                "aws:ResourceTag/action-platform:prefix"
+            ],
+            "${aws:PrincipalTag/action-platform:prefix}",
+        )
+
     def test_the_prefix_tag_cannot_be_removed(self):
         self.assertEqual(
             self.statements["UntagAllButThePrefix"]["Condition"],
@@ -168,4 +181,4 @@ class ConnectTaggingTest(unittest.TestCase):
         )
 
     def test_the_template_version_says_the_policy_changed(self):
-        self.assertEqual(self.version, "5")
+        self.assertEqual(self.version, "6")
