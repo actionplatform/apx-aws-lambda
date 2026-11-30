@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from action_platform.core.exception import DeployError
-from action_platform.logging import emit
+from action_platform.runtime.logging import emit
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Labelling
