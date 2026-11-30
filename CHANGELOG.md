@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13.0 — 2026-11-29
+
+### Features
+- **readiness:** check every language's version against the Lambda runtime
+
 ## v1.12.0 — 2026-11-30
 
 ### Features
