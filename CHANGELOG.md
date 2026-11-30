@@ -1,3 +1,10 @@
+# Changelog
+
+## v1.12.0 — 2026-11-30
+
+### Features
+- **readiness:** block a Ruby app newer than the Lambda runtime
+
 ## v1.11.0 — 2026-11-30
 
 ### Features
