@@ -6,6 +6,7 @@ from unittest import mock
 
 from apx_aws_lambda import sam, shell
 from apx_aws_lambda.sam import SamCli
+from apx_aws_lambda.spec import Disk
 
 
 class BuildTest(unittest.TestCase):
@@ -31,7 +32,9 @@ class BuildTest(unittest.TestCase):
             ),
         ):
             SamCli(
-                SimpleNamespace(root=self.root, template_text=self.template),
+                SimpleNamespace(
+                    root=self.root, template_text=self.template, files=Disk(self.root)
+                ),
                 SimpleNamespace(env=env),
             ).build()
 
@@ -71,6 +74,16 @@ class BuildTest(unittest.TestCase):
             self.build({"make": "/usr/bin/make"})
 
         self.assertEqual(self.envs[0], {"AP_PYTHON": "3.13"})
+
+    def test_the_platform_toml_runtime_comes_before_the_template(self):
+        self.template = "      Runtime: python3.13\n"
+        (self.root / "platform.toml").write_text(
+            '[project]\nruntime = "python3.12"\n', encoding="utf-8"
+        )
+
+        self.build({"make": "/usr/bin/make"}, env={"AWS_REGION": "us-east-1"})
+
+        self.assertEqual(self.envs[0], {"AWS_REGION": "us-east-1", "AP_PYTHON": "3.12"})
 
     def test_other_runtimes_keep_the_env_as_given(self):
         self.build({"make": "/usr/bin/make"})

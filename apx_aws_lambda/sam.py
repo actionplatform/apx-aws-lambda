@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
+
+from action_platform.core.language_runtime import configured, parsed
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Sam
@@ -13,7 +16,18 @@ from apx_aws_lambda.checks import managed
 from apx_aws_lambda.spec import TEMPLATE, Spec
 
 HINT = "pip install aws-sam-cli"
-PYTHON_RUNTIME = managed(r"python\d+\.\d+")
+PYTHON = re.compile(r"python\d+\.\d+")
+PYTHON_RUNTIME = managed(PYTHON.pattern)
+
+
+def python_runtime(spec: Spec) -> str | None:
+    """The Python runtime the build targets: `[project] runtime` in platform.toml, else template.yaml's."""
+    wanted = configured(parsed(spec.files, "platform.toml"))
+
+    if wanted and PYTHON.fullmatch(wanted):
+        return wanted
+
+    return PYTHON_RUNTIME(spec)
 
 
 class SamCli(Sam):
@@ -40,7 +54,7 @@ class SamCli(Sam):
         shell.run([*self._sam(), "build"], cwd=self.spec.root, env=env)
 
     def _build_env(self) -> dict[str, str] | None:
-        runtime = PYTHON_RUNTIME(self.spec)
+        runtime = python_runtime(self.spec)
 
         if runtime is None:
             return self.env
