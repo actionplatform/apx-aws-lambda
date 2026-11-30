@@ -28,6 +28,7 @@ from apx_aws_lambda.checks import (
     BoundaryCheck,
     CredentialsCheck,
     PermissionsCheck,
+    RubyVersionCheck,
     StackNameCheck,
     StackStateCheck,
     SupportedCheck,
@@ -149,6 +150,13 @@ class LambdaTarget(DeployTarget):
                 return checks
 
         checks.append(AliasCheck().run(spec))
+        runtime = RubyVersionCheck().run(spec)
+
+        if runtime is not None:
+            checks.append(runtime)
+
+            if not runtime.ok:
+                return checks
 
         if ctx.observed:
             return checks + self._observed(ctx, spec)

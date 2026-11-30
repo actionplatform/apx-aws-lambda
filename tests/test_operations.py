@@ -13,7 +13,7 @@ from action_platform.runtime.logging import capture
 from action_platform.testing.operations import contract_problems
 
 from apx_aws_lambda import health, shell
-from apx_aws_lambda.checks import AliasCheck
+from apx_aws_lambda.checks import AliasCheck, RubyVersionCheck
 from apx_aws_lambda.lambda_ import LambdaTarget
 
 SAMCONFIG = """version = 0.1
@@ -608,3 +608,35 @@ class OperationsTest(unittest.TestCase):
         template = Path(__file__).parent.parent / "apx_aws_lambda/connect/template.yaml"
 
         self.assertIn("cloudwatch:GetMetricStatistics", template.read_text())
+
+    def ruby_check(self, runtime: str, gemfile: str | None, version: str | None = None):
+        (self.root / "template.yaml").write_text(
+            f"{TEMPLATE}      Runtime: {runtime}\n"
+        )
+
+        if gemfile is not None:
+            (self.root / "Gemfile").write_text(gemfile)
+
+        if version is not None:
+            (self.root / ".ruby-version").write_text(version)
+
+        return RubyVersionCheck().run(LambdaTarget().spec(self.ctx().deploy))
+
+    def test_readiness_refuses_a_ruby_newer_than_the_runtime(self):
+        found = self.ruby_check("ruby3.3", 'source "x"\nruby ">= 4.0"\n')
+
+        self.assertFalse(found.ok)
+        self.assertTrue(found.blocking)
+        self.assertIn("needs Ruby 4.0", found.detail)
+        self.assertIn("ruby3.3", found.detail)
+        self.assertIn("docker", found.fix)
+
+    def test_readiness_refuses_a_ruby_version_file_newer_than_the_runtime(self):
+        self.assertFalse(self.ruby_check("ruby3.3", None, "3.4.1\n").ok)
+
+    def test_readiness_passes_a_ruby_the_runtime_covers(self):
+        self.assertTrue(self.ruby_check("ruby3.3", 'ruby ">= 3.3"\n').ok)
+        self.assertTrue(self.ruby_check("ruby3.4", 'ruby ">= 3.3"\n', "3.3\n").ok)
+
+    def test_the_ruby_check_skips_other_runtimes(self):
+        self.assertIsNone(self.ruby_check("python3.12", 'ruby ">= 4.0"\n'))
