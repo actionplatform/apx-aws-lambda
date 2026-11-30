@@ -15,7 +15,6 @@ RUNTIMES = {
     "go": "provided.al2023",
     "java": "java25",
     "kotlin": "java25",
-    "ruby": "ruby3.3",
     "php": "provided.al2023",
     "rust": "provided.al2023",
     "csharp": "provided.al2023",
@@ -103,7 +102,7 @@ class OverlayTest(unittest.TestCase):
                 self.assertIn(f"  {name}:\n    Type: String\n    Default: ''", template)
 
     def test_the_architecture_parameter_picks_the_function_arch_and_its_adapter(self):
-        template = self.render("ruby")
+        template = self.render("node")
 
         self.assertIn("  Architecture:\n    Type: String\n    Default: arm64", template)
         self.assertIn("AllowedValues: [arm64, x86_64]", template)

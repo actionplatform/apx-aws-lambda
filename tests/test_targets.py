@@ -567,6 +567,46 @@ class UnsupportedTemplateTest(unittest.TestCase):
 
         self.assertEqual(str(caught.exception), self.REASON)
 
+    def ruby(self) -> Context:
+        ctx = Context(repo_root=Path("/nonexistent/release"), stage="dev")
+        ctx.files = Remote(
+            {
+                "samconfig.toml": SAMCONFIG,
+                "template.yaml": "Resources: {}\n",
+                "platform.toml": '[project]\ntype = "web"\nstack = "ruby"\ntemplate = "sinatra"\nlanguage = "ruby"\n',
+            }
+        )
+
+        return ctx
+
+    def test_readiness_refuses_a_ruby_app(self):
+        with mock.patch.multiple(
+            shell, run=lambda *a, **k: "{}", require=lambda tool, hint: [tool]
+        ):
+            checks = {c.id: c for c in LambdaTarget().readiness(self.ruby())}
+
+        supported = checks["template.supported"]
+        self.assertFalse(supported.ok)
+        self.assertTrue(supported.blocking)
+        self.assertIn("does not run Ruby", supported.detail)
+        self.assertIn("glibc", supported.detail)
+        self.assertEqual(supported.fix, "deploy this app with docker")
+        self.assertNotIn("template.present", checks)
+
+    def test_preflight_refuses_a_ruby_app(self):
+        with (
+            mock.patch.multiple(shell, require=lambda tool, hint: [tool]),
+            self.assertRaises(DeployError) as caught,
+        ):
+            LambdaTarget().preflight(self.ruby())
+
+        self.assertIn("does not run Ruby", str(caught.exception))
+
+    def test_the_index_leaves_ruby_out(self):
+        index = json.loads((checks_module.INDEX).read_text(encoding="utf-8"))
+
+        self.assertNotIn("ruby", index["clouds"][0]["languages"])
+
     def test_the_index_declares_the_exclusion(self):
         index = json.loads((checks_module.INDEX).read_text(encoding="utf-8"))
 

@@ -1,11 +1,11 @@
-"""The function's instruction set. Ruby gems and Node addons with native code compile for the machine that installs them, so those apps run on the build host's arch; every other language cross-builds for arm64."""
+"""The function's instruction set. Node addons with native code compile for the machine that installs them, so a Node app runs on the build host's arch; every other language cross-builds for arm64."""
 
 from __future__ import annotations
 
 import platform
 import re
 
-NATIVE = {"ruby": "Ruby's native gems", "node": "Node's native addons"}
+NATIVE = {"node": "Node's native addons"}
 DEFAULT = "x86_64"
 PARAMETER = re.compile(r"^\s+Architecture:\s*$", re.MULTILINE)
 FIXED = re.compile(

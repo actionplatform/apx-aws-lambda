@@ -41,12 +41,6 @@ LAMBDA_RUNTIMES: dict[str, list[RuntimeVersion]] = {
     ),
     "java": JAVA,
     "kotlin": JAVA,
-    "ruby": _rows(
-        "ruby",
-        ("ruby3.3", "Ruby 3.3", date(2027, 3, 31)),
-        ("ruby3.4", "Ruby 3.4", date(2028, 3, 31)),
-        ("ruby4.0", "Ruby 4.0", date(2029, 3, 31)),
-    ),
     **{
         language: _rows(language, PROVIDED)
         for language in ("go", "php", "rust", "csharp")
