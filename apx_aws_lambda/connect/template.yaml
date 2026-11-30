@@ -47,7 +47,7 @@ Resources:
               - logs:CreateLogGroup
               - logs:CreateLogStream
               - logs:PutLogEvents
-            Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}*"
+            Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}-*"
           - Sid: Tracing
             Effect: Allow
             Action:
@@ -68,7 +68,7 @@ Resources:
               - !Sub "arn:aws:dynamodb:*:${AWS::AccountId}:table/${!aws:PrincipalTag/action-platform:prefix}-*"
               - !Sub "arn:aws:sqs:*:${AWS::AccountId}:${!aws:PrincipalTag/action-platform:prefix}-*"
               - !Sub "arn:aws:sns:*:${AWS::AccountId}:${!aws:PrincipalTag/action-platform:prefix}-*"
-              - !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}*"
+              - !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}-*"
           - Sid: OwnSecrets
             Effect: Allow
             Action:
@@ -141,7 +141,7 @@ Resources:
               - Sid: OwnStacks
                 Effect: Allow
                 Action: cloudformation:*
-                Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${!aws:PrincipalTag/action-platform:prefix}*"
+                Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: StackReads
                 Effect: Allow
                 Action:
@@ -154,8 +154,8 @@ Resources:
                 Effect: Allow
                 Action: lambda:*
                 Resource:
-                  - !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}*"
-                  - !Sub "arn:aws:lambda:*:${AWS::AccountId}:layer:${!aws:PrincipalTag/action-platform:prefix}*"
+                  - !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}-*"
+                  - !Sub "arn:aws:lambda:*:${AWS::AccountId}:layer:${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: FunctionMetrics
                 Effect: Allow
                 Action: cloudwatch:GetMetricStatistics
@@ -171,7 +171,7 @@ Resources:
               - Sid: OwnLogs
                 Effect: Allow
                 Action: logs:*
-                Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}*"
+                Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: CreateExecutionRoleWithinTheBoundary
                 Effect: Allow
                 Action:
@@ -217,14 +217,14 @@ Resources:
                 Action:
                   - cloudformation:TagResource
                   - cloudformation:UntagResource
-                Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${!aws:PrincipalTag/action-platform:prefix}*"
+                Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: TagOwnFunctions
                 Effect: Allow
                 Action:
                   - lambda:TagResource
                   - lambda:UntagResource
                   - lambda:ListTags
-                Resource: !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}*"
+                Resource: !Sub "arn:aws:lambda:*:${AWS::AccountId}:function:${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: TagOwnLogs
                 Effect: Allow
                 Action:
@@ -232,7 +232,7 @@ Resources:
                   - logs:UntagResource
                   - logs:TagLogGroup
                   - logs:ListTagsForResource
-                Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}*"
+                Resource: !Sub "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/${!aws:PrincipalTag/action-platform:prefix}-*"
               - Sid: TagApisWithItsOwnPrefix
                 Effect: Allow
                 Action:
@@ -333,7 +333,7 @@ Resources:
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "6"
+    Value: "7"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn

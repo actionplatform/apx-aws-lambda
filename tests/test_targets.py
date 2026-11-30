@@ -347,7 +347,7 @@ class LambdaTargetTest(unittest.TestCase):
             checks = {c.id: c for c in target.readiness(ctx)}
 
         self.assertTrue(checks["aws.credentials"].ok)
-        self.assertEqual(checks["stack.name"].detail, "ap-acme-y-prod")
+        self.assertEqual(checks["stack.name"].detail, "ap-acme--y--prod")
         self.assertTrue(checks["stack.state"].ok)
         self.assertFalse(checks["aws.permissions"].ok)
         self.assertIn("lambda:GetLayerVersion", checks["aws.permissions"].detail)
@@ -835,19 +835,21 @@ class ConnectedAccountTest(unittest.TestCase):
         self.assertIn(self.ROLE, sts)
         self.assertIn("jwt-for-sts.amazonaws.com", sts)
         deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
-        self.assertEqual(deploy[deploy.index("--stack-name") + 1], "ap-acme-orders-dev")
+        self.assertEqual(
+            deploy[deploy.index("--stack-name") + 1], "ap-acme--orders--dev"
+        )
         self.assertEqual(
             deploy[deploy.index("--parameter-overrides") + 1],
             f"DomainName= Stage=dev PermissionsBoundaryArn={self.BOUNDARY}"
-            " RolePath=/action-platform/ap-acme-orders/",
+            " RolePath=/action-platform/ap-acme--orders-/",
         )
         self.assertEqual(
             deploy[deploy.index("--tags") + 1],
-            "Project=shop Environment=dev Name=ap-acme-orders-dev"
+            "Project=shop Environment=dev Name=ap-acme--orders--dev"
             " action-platform:managed-by=action-platform action-platform:release=1.4.0"
             " action-platform:scope=dev action-platform:organization=acme"
             " action-platform:project=shop action-platform:app=orders"
-            " action-platform:prefix=ap-acme-orders",
+            " action-platform:prefix=ap-acme--orders-",
         )
 
     def test_the_stack_is_named_after_the_scope(self):
@@ -860,7 +862,7 @@ class ConnectedAccountTest(unittest.TestCase):
         deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
         self.assertEqual(
             deploy[deploy.index("--stack-name") + 1],
-            "ap-acme-orders-production",
+            "ap-acme--orders--production",
         )
 
     def test_a_stack_made_before_keeps_its_name_and_its_prefix(self):
@@ -948,7 +950,7 @@ class ConnectedAccountTest(unittest.TestCase):
             self.assertEqual(args[args.index("--policy-source-arn") + 1], self.ROLE)
             self.assertIn(
                 "ContextKeyName=aws:PrincipalTag/action-platform:prefix,"
-                "ContextKeyValues=ap-acme-orders,ContextKeyType=string",
+                "ContextKeyValues=ap-acme--orders-,ContextKeyType=string",
                 args,
             )
 
@@ -969,7 +971,7 @@ class ConnectedAccountTest(unittest.TestCase):
 
         connected = LambdaTarget().spec(ctx).connected
         self.assertEqual(
-            (connected.role, connected.prefix), (self.ROLE, "ap-acme-orders")
+            (connected.role, connected.prefix), (self.ROLE, "ap-acme--orders-")
         )
 
     def test_the_connect_command_fills_in_the_platform_and_the_organization(self):
@@ -1084,7 +1086,7 @@ class ConnectedAccountTest(unittest.TestCase):
                 " ActionPlatformOrganization=acme ActionPlatformProject=shop"
                 " ActionPlatformApp=orders ActionPlatformRelease=1.4.0"
                 " ActionPlatformRepository=https://github.com/acme/orders"
-                " ActionPlatformPrefix=ap-acme-orders"
+                " ActionPlatformPrefix=ap-acme--orders-"
             ),
             overrides,
         )
@@ -1115,7 +1117,7 @@ class ConnectedAccountTest(unittest.TestCase):
                             },
                             {
                                 "ResourceType": "AWS::Lambda::Function",
-                                "PhysicalResourceId": "ap-acme-orders-dev-api",
+                                "PhysicalResourceId": "ap-acme--orders--dev-api",
                             },
                         ]
                     }
@@ -1143,13 +1145,13 @@ class ConnectedAccountTest(unittest.TestCase):
         )
         tags = json.loads(tagged[tagged.index("--tags") + 1])
         self.assertEqual(tags["action-platform:app"], "orders")
-        self.assertEqual(tags["action-platform:prefix"], "ap-acme-orders")
+        self.assertEqual(tags["action-platform:prefix"], "ap-acme--orders-")
         described = next(
             c for c in self.calls if c[2:3] == ["update-function-configuration"]
         )
         self.assertEqual(
             described[described.index("--function-name") + 1],
-            "ap-acme-orders-dev-api",
+            "ap-acme--orders--dev-api",
         )
         self.assertEqual(
             described[described.index("--description") + 1],

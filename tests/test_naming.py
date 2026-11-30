@@ -28,8 +28,8 @@ class AppRefTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIsNone(AppRef.parse(value))
 
-    def test_the_prefix_leaves_the_project_out(self):
-        self.assertEqual(REF.prefix, "ap-actionplatform-playground-web-java-spring")
+    def test_the_prefix_leaves_the_project_out_and_ends_the_org_and_the_app(self):
+        self.assertEqual(REF.prefix, "ap-actionplatform--playground-web-java-spring-")
 
     def test_the_legacy_prefix_is_the_old_fitted_one(self):
         self.assertEqual(
@@ -49,6 +49,28 @@ class PrefixForTest(unittest.TestCase):
             prefix_for(REF, REF.legacy_prefix), Prefix(REF.legacy_prefix, legacy=True)
         )
 
+    def test_the_prefix_without_its_separators_is_refused(self):
+        with self.assertRaises(DeployError):
+            prefix_for(AppRef("acme", "shop", "web"), "ap-acme-web")
+
+    def test_a_slug_that_could_hide_the_separator_is_refused(self):
+        for ref in (
+            AppRef("acme", "shop", "web--x"),
+            AppRef("acme", "shop", "web-"),
+            AppRef("acme", "shop", "-web"),
+            AppRef("ac--me", "shop", "web"),
+        ):
+            with self.subTest(ref=ref):
+                with self.assertRaises(DeployError) as caught:
+                    prefix_for(ref, "")
+
+                self.assertIn("rename it", str(caught.exception))
+
+    def test_a_legacy_prefix_keeps_working_whatever_its_slugs(self):
+        ref = AppRef("acme", "shop", "web-")
+
+        self.assertTrue(prefix_for(ref, ref.legacy_prefix).legacy)
+
     def test_any_other_tag_is_refused(self):
         with self.assertRaises(DeployError) as caught:
             prefix_for(REF, "ap-other-thing")
@@ -61,11 +83,32 @@ class StackNameTest(unittest.TestCase):
         name = stack_name(Prefix(REF.prefix), "production")
 
         self.assertEqual(
-            name, "ap-actionplatform-playground-web-java-spring-production"
+            name, "ap-actionplatform--playground-web-java-spring--production"
         )
         self.assertEqual(
-            f"{name}-api", "ap-actionplatform-playground-web-java-spring-production-api"
+            f"{name}-api",
+            "ap-actionplatform--playground-web-java-spring--production-api",
         )
+
+    def test_no_app_names_start_another_apps_names(self):
+        web = stack_name(prefix_for(AppRef("acme", "shop", "web"), ""), "prod")
+        others = [
+            stack_name(prefix_for(AppRef("acme", "shop", "web-x"), ""), "prod"),
+            stack_name(prefix_for(AppRef("acme", "web", "x"), ""), "prod"),
+            stack_name(
+                prefix_for(
+                    AppRef("acme", "web", "x"), AppRef("acme", "web", "x").legacy_prefix
+                ),
+                "prod",
+            ),
+        ]
+
+        self.assertEqual(web, "ap-acme--web--prod")
+        self.assertIn("ap-acme-web-x-prod", others)
+
+        for other in others:
+            with self.subTest(other=other):
+                self.assertFalse(other.startswith(web.removesuffix("prod")))
 
     def test_a_function_at_the_limit_fits(self):
         prefix = Prefix("ap-acme-" + "a" * 40)
