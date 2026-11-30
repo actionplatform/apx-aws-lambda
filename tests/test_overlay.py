@@ -10,11 +10,11 @@ from apx_aws_lambda.spec import PARAMETERS
 OVERLAYS = Path(__file__).resolve().parents[1] / "apx_aws_lambda" / "overlays"
 OVERLAY = OVERLAYS / "cloud" / "aws" / "lambda"
 RUNTIMES = {
-    "python": "python3.12",
-    "node": "nodejs22.x",
+    "python": "python3.14",
+    "node": "nodejs26.x",
     "go": "provided.al2023",
-    "java": "java21",
-    "kotlin": "java21",
+    "java": "java25",
+    "kotlin": "java25",
     "ruby": "ruby3.3",
     "php": "provided.al2023",
     "rust": "provided.al2023",

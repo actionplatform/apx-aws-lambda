@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from action_platform.core.context import Check
 from action_platform.core.exception import DeployError
 
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Readiness, Sam, Stack
-from apx_aws_lambda.spec import PREFIX_TAG, Spec
+from apx_aws_lambda.spec import PREFIX_TAG, Files, Spec
 from apx_aws_lambda.stack import FAILED_CREATION
 
 
@@ -34,18 +37,16 @@ class ToolCheck(Readiness):
 INDEX = Path(__file__).parent / "overlays" / "index.json"
 
 
+def project_of(spec: Spec) -> dict[str, Any]:
+    """The `[project]` table of the app's platform.toml, empty when there is none."""
+    project = parsed(spec.files, "platform.toml").get("project")
+
+    return project if isinstance(project, dict) else {}
+
+
 def excluded(spec: Spec) -> str | None:
     """Why this app's template cannot run on aws/lambda, from the overlay's `excludes`, or None."""
-    text = spec.files.read_text("platform.toml")
-
-    if text is None:
-        return None
-
-    try:
-        project = tomllib.loads(text).get("project") or {}
-    except tomllib.TOMLDecodeError:
-        return None
-
+    project = project_of(spec)
     parts = [str(project.get(key) or "") for key in ("type", "stack", "template")]
 
     if not all(parts):
@@ -155,44 +156,222 @@ class AliasCheck(Readiness):
         return Check(self.id, False, NO_ALIAS, severity="warning", fix=ALIAS_FIX)
 
 
-RUBY_RUNTIME = re.compile(r"^\s*Runtime:\s*ruby(\d+)\.(\d+)\s*$", re.MULTILINE)
+Version = tuple[int, ...]
+LOWEST = re.compile(r"^\s*(?:>=|>|~>|~=|\^|~|==|=)?\s*v?(\d+(?:\.\d+)?)")
+NUMBER = re.compile(r"(\d+)(?:\.(\d+))?")
 GEMFILE_RUBY = re.compile(r"^\s*ruby\s+[\"']([^\"']+)[\"']", re.MULTILINE)
-VERSION = re.compile(r"(\d+)\.(\d+)")
+POM_JAVA = re.compile(
+    r"<(?:maven\.compiler\.release|java\.version|maven\.compiler\.target)>\s*([\d.]+)\s*<"
+)
+GRADLE_JAVA = re.compile(r"(?:JavaLanguageVersion\.of|jvmToolchain)\(\s*(\d+)\s*\)")
+TARGET_FRAMEWORK = re.compile(r"<TargetFramework>\s*net(\d+\.\d+)")
 
 
-def wanted_ruby(spec: Spec) -> tuple[int, int] | None:
-    """The lowest Ruby the app asks for, from its Gemfile `ruby` line, else `.ruby-version`."""
-    gemfile = GEMFILE_RUBY.search(spec.files.read_text("Gemfile") or "")
-    text = gemfile.group(1) if gemfile else spec.files.read_text(".ruby-version") or ""
+def lowest(text: str | None) -> str | None:
+    """The lowest version a constraint like `>= 3.14`, `^3.14`, `v26` or `3.14.1` allows, or None for one with no floor."""
+    found = LOWEST.match(text or "")
 
-    if gemfile and not re.match(r"\s*(>=|>|~>|=)?\s*\d", text):
+    return found.group(1) if found else None
+
+
+def version(text: str, parts: int) -> Version | None:
+    found = NUMBER.search(text)
+
+    if found is None:
         return None
 
-    found = VERSION.search(text)
+    numbers = (int(found.group(1)), int(found.group(2) or 0))
 
-    return (int(found.group(1)), int(found.group(2))) if found else None
+    return numbers[:parts]
 
 
-class RubyVersionCheck(Readiness):
-    id = "runtime.ruby"
+def first_line(files: Files, path: str) -> str | None:
+    """The version on the first line of a version file such as `.nvmrc` or `.ruby-version`."""
+    lines = (files.read_text(path) or "").strip().splitlines()
+    found = NUMBER.search(lines[0]) if lines else None
 
-    def run(self, spec: Spec) -> Check | None:
-        runtime = RUBY_RUNTIME.search(spec.template_text)
+    return found.group(0) if found else None
 
-        if runtime is None:
+
+def parsed(files: Files, path: str) -> dict[str, Any]:
+    text = files.read_text(path)
+
+    if text is None:
+        return {}
+
+    try:
+        found = json.loads(text) if path.endswith(".json") else tomllib.loads(text)
+    except (json.JSONDecodeError, tomllib.TOMLDecodeError):
+        return {}
+
+    return found if isinstance(found, dict) else {}
+
+
+def dig(data: dict[str, Any], *keys: str) -> str | None:
+    value: Any = data
+
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+
+    return value if isinstance(value, str) else None
+
+
+def searched(files: Files, pattern: re.Pattern[str], *paths: str) -> str | None:
+    for path in paths:
+        found = pattern.search(files.read_text(path) or "")
+
+        if found:
+            return found.group(1)
+
+    return None
+
+
+def python_version(files: Files) -> str | None:
+    pyproject = parsed(files, "pyproject.toml")
+
+    return (
+        first_line(files, ".python-version")
+        or lowest(dig(pyproject, "project", "requires-python"))
+        or lowest(dig(pyproject, "tool", "poetry", "dependencies", "python"))
+    )
+
+
+def node_version(files: Files) -> str | None:
+    return first_line(files, ".nvmrc") or lowest(
+        dig(parsed(files, "package.json"), "engines", "node")
+    )
+
+
+def java_version(files: Files) -> str | None:
+    return (
+        first_line(files, ".java-version")
+        or searched(files, POM_JAVA, "pom.xml")
+        or searched(files, GRADLE_JAVA, "build.gradle.kts", "build.gradle")
+    )
+
+
+def dotnet_version(files: Files) -> str | None:
+    return lowest(dig(parsed(files, "global.json"), "sdk", "version")) or searched(
+        files, TARGET_FRAMEWORK, "Directory.Build.props"
+    )
+
+
+def ruby_version(files: Files) -> str | None:
+    gemfile = searched(files, GEMFILE_RUBY, "Gemfile")
+
+    return lowest(gemfile) if gemfile else first_line(files, ".ruby-version")
+
+
+def managed(pattern: str) -> Callable[[Spec], str | None]:
+    """The template's `Runtime:` identifier when it matches `pattern`."""
+    runtime = re.compile(rf"^\s*Runtime:\s*({pattern})\s*$", re.MULTILINE)
+
+    def found(spec: Spec) -> str | None:
+        match = runtime.search(spec.template_text)
+
+        return match.group(1) if match else None
+
+    return found
+
+
+def self_contained(language: str, runtime: str) -> Callable[[Spec], str | None]:
+    """`runtime` for an app in `language` the overlay publishes self-contained on `provided.al2023`."""
+    provided = managed(r"provided\.al2023")
+
+    def found(spec: Spec) -> str | None:
+        if provided(spec) is None or project_of(spec).get("language") != language:
             return None
 
-        have = (int(runtime.group(1)), int(runtime.group(2)))
-        wanted = wanted_ruby(spec)
+        return runtime
 
-        if wanted is None or wanted <= have:
-            return Check(self.id, True, f"ruby{have[0]}.{have[1]} runs the app's Ruby")
+    return found
+
+
+@dataclass(frozen=True)
+class Runtime:
+    language: str
+    label: str
+    parts: int
+    runtime: Callable[[Spec], str | None]
+    declared: Callable[[Files], str | None]
+    files: str
+
+
+RUNTIMES = (
+    Runtime(
+        "python",
+        "Python",
+        2,
+        managed(r"python\d+\.\d+"),
+        python_version,
+        ".python-version and requires-python",
+    ),
+    Runtime(
+        "node",
+        "Node",
+        1,
+        managed(r"nodejs\d+\.x"),
+        node_version,
+        ".nvmrc and engines.node",
+    ),
+    Runtime(
+        "java",
+        "Java",
+        1,
+        managed(r"java\d+(?:\.al2023)?"),
+        java_version,
+        ".java-version and the pom or Gradle toolchain",
+    ),
+    Runtime(
+        "dotnet",
+        ".NET",
+        2,
+        self_contained("csharp", "dotnet10"),
+        dotnet_version,
+        "global.json and TargetFramework",
+    ),
+    Runtime(
+        "ruby",
+        "Ruby",
+        2,
+        managed(r"ruby\d+\.\d+"),
+        ruby_version,
+        "the Gemfile's `ruby` line and .ruby-version",
+    ),
+)
+
+
+class RuntimeCheck(Readiness):
+    """Whether the aws/lambda runtime runs the language version the app declares: `runtime.<language>`, None for an app none of `RUNTIMES` covers."""
+
+    id = "runtime"
+
+    def run(self, spec: Spec) -> Check | None:
+        for row in RUNTIMES:
+            runtime = row.runtime(spec)
+
+            if runtime is not None:
+                return self.compare(spec, row, runtime)
+
+        return None
+
+    def compare(self, spec: Spec, row: Runtime, runtime: str) -> Check:
+        check = f"{self.id}.{row.language}"
+        have = version(runtime, row.parts)
+        declared = row.declared(spec.files)
+        wanted = version(declared, row.parts) if declared else None
+
+        if have is None or wanted is None or wanted <= have:
+            return Check(check, True, f"{runtime} runs the app's {row.label}")
+
+        need = ".".join(map(str, wanted))
+        ceiling = ".".join(map(str, have))
 
         return Check(
-            self.id,
+            check,
             False,
-            f"the app needs Ruby {wanted[0]}.{wanted[1]}, but aws/lambda builds and runs it on ruby{have[0]}.{have[1]}",
-            fix=f"lower the Gemfile's `ruby` line and .ruby-version to {have[0]}.{have[1]}, or deploy this app with docker",
+            f"the app needs {row.label} {need}, but aws/lambda builds and runs it on {runtime}",
+            fix=f"lower {row.files} to {ceiling}, or deploy this app with docker",
         )
 
 

@@ -4,9 +4,9 @@ Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64) behind an HTTP API Ga
 
 | Language | Runtime | `ap-build package` | `run.sh` |
 |---|---|---|---|
-| Python | `python3.12` | the project's wheel and its dependencies, built for arm64 | `uvicorn app:app --port $PORT` |
-| Node | `nodejs22.x` | `dist/` and the pruned `node_modules` | `node dist/server.js` |
-| Java, Kotlin | `java21` | `target/*.jar` as `app.jar` | `java -jar app.jar --server.port=$PORT` |
+| Python | `python3.14` | the project's wheel and its dependencies, built for arm64 | `uvicorn app:app --port $PORT` |
+| Node | `nodejs26.x` | `dist/` and the pruned `node_modules` | `node dist/server.js` |
+| Java, Kotlin | `java25` | `target/*.jar` as `app.jar` | `java -jar app.jar --server.port=$PORT` |
 | Go | `provided.al2023` | one static binary named `bootstrap` from `./cmd/server` | — the binary itself; the adapter runs as an extension |
 | Ruby | `ruby3.3` | the app and `vendor/bundle` without development/test gems | `rackup -s webrick -p $PORT` |
 | PHP | `provided.al2023` | the app and its production `vendor/` under `app/`, a static PHP CLI for arm64 as `bin/php` | `bootstrap`: `php -S 0.0.0.0:$PORT -t public`; writable paths (Laravel's storage and caches, SQLite) under `/tmp` |
