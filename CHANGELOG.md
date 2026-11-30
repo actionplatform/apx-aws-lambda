@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.0 — 2026-11-30
+
+### Breaking Changes
+- drop Ruby support from aws/lambda (#144)
+
 ## v1.15.0 — 2026-11-30
 
 ### Features
