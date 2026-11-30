@@ -49,7 +49,7 @@ sam deploy
 
 On Windows a `[build]` line in `platform.toml` runs through `sh` when one is on PATH (Git Bash), else through `cmd`.
 
-Through a connected AWS account the stack is named `ap-<org>-<app>-<scope>` (`Stage` takes the scope's name; a stack made before keeps its `ap-<org>-<project>-<app>-<scope>` name) and `--stack-name` is set by the target; `samconfig.toml`'s `stack_name` only matters for a deploy from a machine.
+Through a connected AWS account the stack is named `ap-<org>--<app>--<scope>` (`Stage` takes the scope's name; a stack made before keeps its `ap-<org>-<project>-<app>-<scope>` name) and `--stack-name` is set by the target; `samconfig.toml`'s `stack_name` only matters for a deploy from a machine.
 
 ## CI
 

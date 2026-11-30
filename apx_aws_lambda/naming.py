@@ -1,4 +1,6 @@
-"""Names in a connected account: `ap-<org>-<app>-<scope>` with every slug whole, refused when a resource would pass its AWS limit; a resource made before keeps the name it has, which the platform's session tag says."""
+"""Names in a connected account: `ap-<org>--<app>--<scope>` with every slug whole, refused when a resource would pass its AWS limit; a resource made before keeps the name it has, which the platform's session tag says.
+
+No organization or app slug holds `--`, so the one after the app ends it: one app's names never start another app's. The one after the organization keeps them apart from names made before, `ap-<org>-<project>-…`, which have the project's first character where these have a hyphen."""
 
 from __future__ import annotations
 
@@ -31,8 +33,8 @@ class AppRef:
 
     @property
     def prefix(self) -> str:
-        """`ap-<org>-<app>`: the session tag of the app's deploys, which every one of its names starts with."""
-        return f"ap-{self.organization}-{self.app}"
+        """`ap-<org>--<app>-`: the session tag of the app's deploys; every one of its names is `<prefix>-<scope>`, so it starts `ap-<org>--<app>--`."""
+        return f"ap-{self.organization}--{self.app}-"
 
     @property
     def legacy_prefix(self) -> str:
@@ -67,9 +69,9 @@ class Prefix:
 
 
 def prefix_for(ref: AppRef, tagged: str) -> Prefix:
-    """The prefix the platform's token carries: the old one for an app's resources made before, `ap-<org>-<app>` otherwise or when no token says."""
+    """The prefix the platform's token carries: the old one for an app's resources made before, `ap-<org>--<app>-` otherwise or when no token says."""
     if not tagged or tagged == ref.prefix:
-        return Prefix(ref.prefix)
+        return Prefix(whole(ref))
 
     if tagged == ref.legacy_prefix:
         return Prefix(tagged, legacy=True)
@@ -77,6 +79,18 @@ def prefix_for(ref: AppRef, tagged: str) -> Prefix:
     raise DeployError(
         f"the platform's token scopes this deploy to {tagged}, which is neither {ref.prefix} nor {ref.legacy_prefix}: update the platform or the plugin"
     )
+
+
+def whole(ref: AppRef) -> str:
+    """The app's prefix, refused when the organization or the app holds `--` or starts or ends with a hyphen: its names could then start another app's."""
+    for kind, slug in (("organization", ref.organization), ("app", ref.app)):
+        if "--" in slug or slug.startswith("-") or slug.endswith("-"):
+            raise DeployError(
+                f"the {kind} {slug!r} holds a double hyphen or starts or ends with one, "
+                "so its AWS names could start another app's: rename it"
+            )
+
+    return ref.prefix
 
 
 def within(name: str, limits: Iterable[Limit]) -> str:
@@ -99,7 +113,7 @@ def scoped(prefix: Prefix, scope: str, limits: Iterable[Limit]) -> str:
 
 
 def stack_name(prefix: Prefix, scope: str) -> str:
-    """`<prefix>-<scope>` within every Lambda overlay limit; a stack made before keeps its fitted name."""
+    """`<prefix>-<scope>` within every Lambda overlay limit, `ap-<org>--<app>--<scope>` for a new one; a stack made before keeps its fitted name."""
     if prefix.legacy:
         return fit(prefix.value, f"-{scope}", LEGACY_STACK_MAX)
 

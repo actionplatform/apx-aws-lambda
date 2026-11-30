@@ -172,7 +172,7 @@ class Spec:
 
     @property
     def stack(self) -> str:
-        """`ap-<org>-<app>-<scope>` for a connected account, whole, or the name a stack made before keeps — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
+        """`ap-<org>--<app>--<scope>` for a connected account, whole, or the name a stack made before keeps — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
         if self.connected:
             return stack_name(self.connected.naming, self.scope or DEFAULT_SCOPE)
 
@@ -340,7 +340,7 @@ def _connected(ctx: Context, options: Options) -> Connected | None:
 
 
 def connected_account(ctx: Context, role: str, app: str | None) -> Connected:
-    """The deploy role, and the prefix the platform's token carries for the app: the old one for its resources made before, `ap-<org>-<app>` otherwise."""
+    """The deploy role, and the prefix the platform's token carries for the app: the old one for its resources made before, `ap-<org>--<app>-` otherwise."""
     named = app_in(ctx, app)
     ref = AppRef.parse(named)
 
