@@ -155,6 +155,47 @@ class AliasCheck(Readiness):
         return Check(self.id, False, NO_ALIAS, severity="warning", fix=ALIAS_FIX)
 
 
+RUBY_RUNTIME = re.compile(r"^\s*Runtime:\s*ruby(\d+)\.(\d+)\s*$", re.MULTILINE)
+GEMFILE_RUBY = re.compile(r"^\s*ruby\s+[\"']([^\"']+)[\"']", re.MULTILINE)
+VERSION = re.compile(r"(\d+)\.(\d+)")
+
+
+def wanted_ruby(spec: Spec) -> tuple[int, int] | None:
+    """The lowest Ruby the app asks for, from its Gemfile `ruby` line, else `.ruby-version`."""
+    gemfile = GEMFILE_RUBY.search(spec.files.read_text("Gemfile") or "")
+    text = gemfile.group(1) if gemfile else spec.files.read_text(".ruby-version") or ""
+
+    if gemfile and not re.match(r"\s*(>=|>|~>|=)?\s*\d", text):
+        return None
+
+    found = VERSION.search(text)
+
+    return (int(found.group(1)), int(found.group(2))) if found else None
+
+
+class RubyVersionCheck(Readiness):
+    id = "runtime.ruby"
+
+    def run(self, spec: Spec) -> Check | None:
+        runtime = RUBY_RUNTIME.search(spec.template_text)
+
+        if runtime is None:
+            return None
+
+        have = (int(runtime.group(1)), int(runtime.group(2)))
+        wanted = wanted_ruby(spec)
+
+        if wanted is None or wanted <= have:
+            return Check(self.id, True, f"ruby{have[0]}.{have[1]} runs the app's Ruby")
+
+        return Check(
+            self.id,
+            False,
+            f"the app needs Ruby {wanted[0]}.{wanted[1]}, but aws/lambda builds and runs it on ruby{have[0]}.{have[1]}",
+            fix=f"lower the Gemfile's `ruby` line and .ruby-version to {have[0]}.{have[1]}, or deploy this app with docker",
+        )
+
+
 class StackStateCheck(Readiness):
     id = "stack.state"
 
