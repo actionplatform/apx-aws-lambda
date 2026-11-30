@@ -13,7 +13,7 @@ from action_platform.runtime.logging import capture
 from action_platform.testing.operations import contract_problems
 
 from apx_aws_lambda import health, shell
-from apx_aws_lambda.checks import AliasCheck, RubyVersionCheck
+from apx_aws_lambda.checks import AliasCheck, RuntimeCheck
 from apx_aws_lambda.lambda_ import LambdaTarget
 
 SAMCONFIG = """version = 0.1
@@ -609,34 +609,98 @@ class OperationsTest(unittest.TestCase):
 
         self.assertIn("cloudwatch:GetMetricStatistics", template.read_text())
 
-    def ruby_check(self, runtime: str, gemfile: str | None, version: str | None = None):
+    def runtime_check(self, runtime: str, files: dict[str, str]):
         (self.root / "template.yaml").write_text(
             f"{TEMPLATE}      Runtime: {runtime}\n"
         )
 
-        if gemfile is not None:
-            (self.root / "Gemfile").write_text(gemfile)
+        for name, text in files.items():
+            (self.root / name).write_text(text)
 
-        if version is not None:
-            (self.root / ".ruby-version").write_text(version)
-
-        return RubyVersionCheck().run(LambdaTarget().spec(self.ctx().deploy))
+        return RuntimeCheck().run(LambdaTarget().spec(self.ctx().deploy))
 
     def test_readiness_refuses_a_ruby_newer_than_the_runtime(self):
-        found = self.ruby_check("ruby3.3", 'source "x"\nruby ">= 4.0"\n')
+        found = self.runtime_check(
+            "ruby3.3", {"Gemfile": 'source "x"\nruby ">= 4.0"\n'}
+        )
 
         self.assertFalse(found.ok)
         self.assertTrue(found.blocking)
+        self.assertEqual(found.id, "runtime.ruby")
         self.assertIn("needs Ruby 4.0", found.detail)
         self.assertIn("ruby3.3", found.detail)
         self.assertIn("docker", found.fix)
 
     def test_readiness_refuses_a_ruby_version_file_newer_than_the_runtime(self):
-        self.assertFalse(self.ruby_check("ruby3.3", None, "3.4.1\n").ok)
+        self.assertFalse(self.runtime_check("ruby3.3", {".ruby-version": "3.4.1\n"}).ok)
 
     def test_readiness_passes_a_ruby_the_runtime_covers(self):
-        self.assertTrue(self.ruby_check("ruby3.3", 'ruby ">= 3.3"\n').ok)
-        self.assertTrue(self.ruby_check("ruby3.4", 'ruby ">= 3.3"\n', "3.3\n").ok)
+        self.assertTrue(
+            self.runtime_check("ruby3.3", {"Gemfile": 'ruby ">= 3.3"\n'}).ok
+        )
+        self.assertTrue(
+            self.runtime_check(
+                "ruby3.4", {"Gemfile": 'ruby ">= 3.3"\n', ".ruby-version": "3.3\n"}
+            ).ok
+        )
 
-    def test_the_ruby_check_skips_other_runtimes(self):
-        self.assertIsNone(self.ruby_check("python3.12", 'ruby ">= 4.0"\n'))
+    def test_readiness_refuses_a_python_newer_than_the_runtime(self):
+        found = self.runtime_check("python3.12", {".python-version": "3.14\n"})
+
+        self.assertFalse(found.ok)
+        self.assertEqual(found.id, "runtime.python")
+        self.assertIn("needs Python 3.14", found.detail)
+        self.assertIn("python3.12", found.detail)
+        self.assertIn("to 3.12", found.fix)
+
+    def test_readiness_reads_python_from_pyproject(self):
+        poetry = '[tool.poetry.dependencies]\npython = "^3.15"\n'
+        pep621 = '[project]\nrequires-python = ">=3.13,<4"\n'
+
+        self.assertFalse(
+            self.runtime_check("python3.14", {"pyproject.toml": poetry}).ok
+        )
+        self.assertTrue(self.runtime_check("python3.14", {"pyproject.toml": pep621}).ok)
+
+    def test_readiness_compares_node_by_major(self):
+        self.assertTrue(self.runtime_check("nodejs26.x", {".nvmrc": "v26.3.1\n"}).ok)
+
+        (self.root / ".nvmrc").unlink()
+        engines = json.dumps({"engines": {"node": ">=27"}})
+        found = self.runtime_check("nodejs26.x", {"package.json": engines})
+
+        self.assertFalse(found.ok)
+        self.assertEqual(found.id, "runtime.node")
+        self.assertIn("needs Node 27", found.detail)
+
+    def test_readiness_reads_the_java_toolchain(self):
+        pom = "<project><properties><java.version>25</java.version></properties></project>"
+        gradle = "java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }"
+
+        self.assertFalse(self.runtime_check("java21", {"pom.xml": pom}).ok)
+        self.assertTrue(self.runtime_check("java25", {"build.gradle.kts": gradle}).ok)
+
+    def test_readiness_checks_dotnet_against_the_sdk(self):
+        toml = '[project]\nlanguage = "csharp"\n'
+        newer = json.dumps({"sdk": {"version": "11.0.100"}})
+        props = "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+
+        found = self.runtime_check(
+            "provided.al2023", {"platform.toml": toml, "global.json": newer}
+        )
+        self.assertFalse(found.ok)
+        self.assertEqual(found.id, "runtime.dotnet")
+        self.assertIn("needs .NET 11.0", found.detail)
+
+        (self.root / "global.json").unlink()
+        self.assertTrue(
+            self.runtime_check("provided.al2023", {"Directory.Build.props": props}).ok
+        )
+
+    def test_readiness_passes_an_app_that_declares_no_version(self):
+        self.assertTrue(self.runtime_check("python3.14", {}).ok)
+
+    def test_the_runtime_check_skips_apps_no_runtime_covers(self):
+        self.assertIsNone(
+            self.runtime_check("provided.al2023", {"go.mod": "go 1.27\n"})
+        )
