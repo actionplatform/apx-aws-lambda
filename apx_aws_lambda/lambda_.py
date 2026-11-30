@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from action_platform.abc import DeployTarget, TargetOperations
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
+from action_platform.core.language_runtime import RuntimeVersion
 from action_platform.plugins import machine_env
 from action_platform.runtime.logging import emit
 
@@ -43,6 +45,7 @@ from apx_aws_lambda.credentials import credentials_for
 from apx_aws_lambda.health import HttpHealth
 from apx_aws_lambda.labelling import StackLabelling
 from apx_aws_lambda.operations import LambdaOperations
+from apx_aws_lambda.runtimes import pin, runtimes_of
 from apx_aws_lambda.sam import HINT, SamCli
 from apx_aws_lambda.spec import Options, Spec
 from apx_aws_lambda.stack import CloudFormationStack, outputs_of, url_of
@@ -91,6 +94,14 @@ class LambdaTarget(DeployTarget):
             max_throttles=max_throttles,
             health_window=health_window,
         )
+
+    @classmethod
+    def runtimes(cls, language: str) -> list[RuntimeVersion]:
+        return runtimes_of(language)
+
+    @classmethod
+    def pin_runtime(cls, root: Path, runtime: str) -> list[str]:
+        return pin(root, runtime)
 
     def spec(self, ctx: Context) -> Spec:
         return Spec.of(ctx, self.options)

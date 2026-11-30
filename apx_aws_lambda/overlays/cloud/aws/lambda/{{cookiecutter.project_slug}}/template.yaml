@@ -90,15 +90,8 @@ Resources:
       Runtime: provided.al2023
 {%- else %}
       Handler: run.sh
-{%- if cookiecutter.language == "python" %}
-      Runtime: python3.14
-{%- elif cookiecutter.language == "node" %}
-      Runtime: nodejs26.x
-{%- elif cookiecutter.language == "ruby" %}
-      Runtime: ruby3.3
-{%- else %}
-      Runtime: java25
-{%- endif %}
+{%- set defaults = {"python": "python3.14", "node": "nodejs26.x", "ruby": "ruby3.3"} %}
+      Runtime: {{ cookiecutter.runtime or defaults.get(cookiecutter.language, "java25") }}
 {%- endif %}
       AutoPublishAlias: live
       PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref AWS::NoValue]

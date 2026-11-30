@@ -23,7 +23,7 @@ RUNTIMES = {
 
 
 class OverlayTest(unittest.TestCase):
-    def render(self, language: str) -> str:
+    def render(self, language: str, runtime: str = "") -> str:
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         out = cookiecutter(
@@ -35,6 +35,7 @@ class OverlayTest(unittest.TestCase):
                 "language": language,
                 "type": "web",
                 "ci": "github",
+                "runtime": runtime,
             },
         )
 
@@ -60,6 +61,12 @@ class OverlayTest(unittest.TestCase):
                 else:
                     self.assertIn("Handler: run.sh", template)
                     self.assertIn("AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap", template)
+
+    def test_the_project_runtime_replaces_the_default(self):
+        template = self.render("python", "python3.12")
+
+        self.assertIn("Runtime: python3.12", template)
+        self.assertNotIn("python3.14", template)
 
     def test_the_api_and_its_domain_carry_every_label_and_the_function_its_description(
         self,
