@@ -1,4 +1,4 @@
-"""What one call is about, resolved once from the target's options, the context and `samconfig.toml`: the scope, the stack, the region, and — for a connected account — the app's prefix, deploy role and boundary. Nothing here talks to AWS.
+"""What one call is about, resolved once from the target's options, the context and `samconfig.toml`: the scope, the stack, the region, its tags and — for a connected account — the app's prefix, deploy role and boundary. Nothing here talks to AWS.
 
 The repository is read through `ctx.files` when the context has it: on the platform that reads the release through the code host, and only a build puts the files on disk."""
 
@@ -13,15 +13,31 @@ from typing import Any, Protocol
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
-from action_platform.core.naming import aws_prefix, fit
+
+from apx_aws_lambda.labels import PREFIX_TAG, Labels, repository_of
+from apx_aws_lambda.naming import (
+    FUNCTION_SUFFIX,
+    AppRef,
+    Prefix,
+    prefix_for,
+    stack_name,
+)
+from apx_aws_lambda.session import tagged_prefix
+
+__all__ = ["PREFIX_TAG", "Connected", "Disk", "Files", "Options", "Spec"]
 
 BOUNDARY = "policy/action-platform/ActionPlatformAppBoundary"
 TEMPLATE = "template.yaml"
 ALIAS_LINE = re.compile(r"^\s*AutoPublishAlias:\s*['\"]?live['\"]?\s*$", re.M)
-PREFIX_TAG = "action-platform:prefix"
-FUNCTION_MAX = 64
-FUNCTION_SUFFIX = "-api"
-STACK_MAX = FUNCTION_MAX - len(FUNCTION_SUFFIX)
+DEFAULT_SCOPE = "dev"
+PARAMETERS = (
+    "ActionPlatformOrganization",
+    "ActionPlatformProject",
+    "ActionPlatformApp",
+    "ActionPlatformRelease",
+    "ActionPlatformRepository",
+    "ActionPlatformPrefix",
+)
 
 
 @dataclass(frozen=True)
@@ -42,10 +58,18 @@ class Options:
 
 @dataclass(frozen=True)
 class Connected:
-    """The organization's connected account: the deploy role its connect stack made, and the app's prefix every resource is scoped by."""
+    """The organization's connected account: the deploy role its connect stack made, and the app's prefix every resource is scoped by — the old `ap-<org>-<project>-<app>` for a stack made before, which keeps its name."""
 
     role: str
-    prefix: str
+    naming: Prefix
+
+    @property
+    def prefix(self) -> str:
+        return self.naming.value
+
+    @property
+    def legacy(self) -> bool:
+        return self.naming.legacy
 
     @property
     def account(self) -> str:
@@ -93,6 +117,7 @@ class Spec:
     version: str
     options: Options
     connected: Connected | None
+    ref: AppRef | None = None
     samconfig: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -107,6 +132,7 @@ class Spec:
             version=ctx.next_version,
             options=options,
             connected=_connected(ctx, options),
+            ref=ref_in(ctx, options.app),
             samconfig=tomllib.loads(text) if text is not None else {},
         )
 
@@ -144,9 +170,9 @@ class Spec:
 
     @property
     def stack(self) -> str:
-        """`<prefix>-<scope>` for a connected account, fitted so the template's `<stack>-api` function stays within Lambda's 64 — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
+        """`ap-<org>-<app>-<scope>` for a connected account, whole, or the name a stack made before keeps — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
         if self.connected:
-            return fit(self.connected.prefix, f"-{self.scope or 'dev'}", STACK_MAX)
+            return stack_name(self.connected.naming, self.scope or DEFAULT_SCOPE)
 
         stack = self.params.get("stack_name")
 
@@ -167,7 +193,8 @@ class Spec:
         own = [
             item
             for item in str(self.params.get("parameter_overrides") or "").split()
-            if not item.startswith(("Stage=", "PermissionsBoundaryArn=", "RolePath="))
+            if item.split("=", 1)[0]
+            not in ("Stage", "PermissionsBoundaryArn", "RolePath")
         ]
         own.append(f"Stage={self.scope}")
 
@@ -175,20 +202,59 @@ class Spec:
             own.append(f"PermissionsBoundaryArn={self.connected.boundary}")
             own.append(f"RolePath={self.connected.role_path}")
 
+        if self.takes_labels:
+            own = [i for i in own if i.split("=", 1)[0] not in PARAMETERS]
+            own += [f"{k}={v}" for k, v in self.parameters.items()]
+
         return ["--parameter-overrides", " ".join(own)]
 
     @property
+    def parameters(self) -> dict[str, str]:
+        """What the overlay's template turns into the HTTP API's tags and the function's description, which stack tags do not reach."""
+        labels = self.labels
+        ref = labels.ref
+
+        return dict(
+            zip(
+                PARAMETERS,
+                (
+                    ref.organization if ref else "",
+                    ref.project if ref else "",
+                    ref.app if ref else "",
+                    labels.release,
+                    labels.repository,
+                    labels.prefix,
+                ),
+                strict=True,
+            )
+        )
+
+    @property
+    def labels(self) -> Labels:
+        """Who every resource belongs to, the release on it, and the prefix a connected account scopes it by."""
+        return Labels(
+            ref=self.ref,
+            name=self.stack,
+            scope=self.scope or DEFAULT_SCOPE,
+            release=self.version,
+            repository=repository_in(self.context),
+            prefix=self.connected.prefix if self.connected else "",
+        )
+
+    @property
     def tags(self) -> list[str]:
-        """`--tags` for a connected account: the stage's own from samconfig.toml plus the app's prefix, which the stack hands to the execution role it creates — the tag the boundary scopes that role by."""
-        if not self.connected:
+        """`--tags` for a deploy the platform names: the stage's own from samconfig.toml plus the labels, which CloudFormation hands to every resource that takes stack tags — the prefix among them, the tag the boundary scopes the execution role by."""
+        if not self.ref and not self.connected:
             return []
+
+        labels = self.labels.tags
 
         own = [
             item
             for item in str(self.params.get("tags") or "").split()
-            if not item.startswith(f"{PREFIX_TAG}=")
+            if item.split("=", 1)[0] not in labels
         ]
-        own.append(f"{PREFIX_TAG}={self.connected.prefix}")
+        own += [f"{k}={v}" for k, v in labels.items()]
 
         return ["--tags", " ".join(own)]
 
@@ -211,6 +277,12 @@ class Spec:
     @property
     def takes_alias(self) -> bool:
         return bool(ALIAS_LINE.search(self.template_text))
+
+    @property
+    def takes_labels(self) -> bool:
+        text = self.template_text
+
+        return all(p in text for p in PARAMETERS)
 
     @property
     def takes_boundary(self) -> bool:
@@ -236,15 +308,43 @@ def _connected(ctx: Context, options: Options) -> Connected | None:
     if not role:
         return None
 
-    if re.fullmatch(r"\d{12}", role.strip()):
-        role = f"arn:aws:iam::{role.strip()}:role/action-platform/ActionPlatformDeploy"
+    return connected_account(ctx, role, options.app)
 
-    app = options.app or ctx.env.get("AP_APP") or os.environ.get("AP_APP", "")
-    parts = app.strip("/").split("/")
 
-    if len(parts) != 3 or not all(parts):
+def connected_account(ctx: Context, role: str, app: str | None) -> Connected:
+    """The deploy role, and the prefix the platform's token carries for the app: the old one for its resources made before, `ap-<org>-<app>` otherwise."""
+    named = app_in(ctx, app)
+    ref = AppRef.parse(named)
+
+    if ref is None:
         raise DeployError(
-            f"the organization's AWS account is connected, but the app is not known as <org>/<project>/<app> (got {app!r}): deploy from the platform"
+            f"the organization's AWS account is connected, but the app is not known as <org>/<project>/<app> (got {named!r}): deploy from the platform"
         )
 
-    return Connected(role=role, prefix=aws_prefix(*parts))
+    return Connected(
+        role=deploy_role_of(role), naming=prefix_for(ref, tagged_prefix(ctx))
+    )
+
+
+def deploy_role_of(value: str) -> str:
+    """The deploy role the connect stack made, from the account ID or the role's ARN."""
+    account = value.strip()
+
+    if re.fullmatch(r"\d{12}", account):
+        return f"arn:aws:iam::{account}:role/action-platform/ActionPlatformDeploy"
+
+    return account
+
+
+def app_in(ctx: Context, app: str | None) -> str:
+    return app or ctx.env.get("AP_APP") or os.environ.get("AP_APP", "")
+
+
+def ref_in(ctx: Context, app: str | None) -> AppRef | None:
+    return AppRef.parse(app_in(ctx, app))
+
+
+def repository_in(ctx: Context) -> str:
+    return repository_of(
+        ctx.env.get("AP_REPOSITORY") or os.environ.get("AP_REPOSITORY", "")
+    )

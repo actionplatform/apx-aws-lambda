@@ -89,6 +89,13 @@ class Sam(ABC):
     def validate(self) -> None: ...
 
 
+class Labelling(ABC):
+    """The tags and the description a deploy leaves on what stack tags do not reach."""
+
+    @abstractmethod
+    def apply(self) -> None: ...
+
+
 class Health(ABC):
     """Whether the deployed application answers."""
 

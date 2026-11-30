@@ -1,5 +1,6 @@
 """The target drives `aws` and `sam`; here both are fakes, so what is asserted is the sequence and the answers."""
 
+import base64
 import json
 import sys
 import unittest
@@ -15,6 +16,19 @@ from action_platform.plugins import Loaded, Plugins, PluginState, registry
 from apx_aws_lambda import AwsLambdaPlugin, health, shell
 from apx_aws_lambda import checks as checks_module
 from apx_aws_lambda.lambda_ import LambdaTarget
+from apx_aws_lambda.spec import PARAMETERS
+
+
+def token(prefix: str) -> str:
+    body = {
+        "https://aws.amazon.com/tags": {
+            "principal_tags": {"action-platform:prefix": [prefix]}
+        }
+    }
+    encoded = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+
+    return f"e30.{encoded}.sig"
+
 
 SAMCONFIG = """version = 0.1
 [default.deploy.parameters]
@@ -333,7 +347,7 @@ class LambdaTargetTest(unittest.TestCase):
             checks = {c.id: c for c in target.readiness(ctx)}
 
         self.assertTrue(checks["aws.credentials"].ok)
-        self.assertEqual(checks["stack.name"].detail, "ap-acme-x-y-prod")
+        self.assertEqual(checks["stack.name"].detail, "ap-acme-y-prod")
         self.assertTrue(checks["stack.state"].ok)
         self.assertFalse(checks["aws.permissions"].ok)
         self.assertIn("lambda:GetLayerVersion", checks["aws.permissions"].detail)
@@ -699,7 +713,7 @@ class ConnectedAccountTest(unittest.TestCase):
 
         return "{}"
 
-    def ctx(self, app="acme/shop/orders"):
+    def ctx(self, app="acme/shop/orders", tagged=None):
         env = {"AP_AWS_LAMBDA_ROLE_ARN": self.ROLE}
 
         if app is not None:
@@ -708,8 +722,11 @@ class ConnectedAccountTest(unittest.TestCase):
         return Context(
             repo_root=self.root,
             stage="dev",
+            next_version="1.4.0",
             env=env,
-            identity=lambda aud: f"jwt-for-{aud}",
+            identity=(lambda aud: token(tagged))
+            if tagged
+            else (lambda aud: f"jwt-for-{aud}"),
         )
 
     def patched(self):
@@ -727,17 +744,19 @@ class ConnectedAccountTest(unittest.TestCase):
         self.assertIn(self.ROLE, sts)
         self.assertIn("jwt-for-sts.amazonaws.com", sts)
         deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
-        self.assertEqual(
-            deploy[deploy.index("--stack-name") + 1], "ap-acme-shop-orders-dev"
-        )
+        self.assertEqual(deploy[deploy.index("--stack-name") + 1], "ap-acme-orders-dev")
         self.assertEqual(
             deploy[deploy.index("--parameter-overrides") + 1],
             f"DomainName= Stage=dev PermissionsBoundaryArn={self.BOUNDARY}"
-            " RolePath=/action-platform/ap-acme-shop-orders/",
+            " RolePath=/action-platform/ap-acme-orders/",
         )
         self.assertEqual(
             deploy[deploy.index("--tags") + 1],
-            "Project=shop Environment=dev action-platform:prefix=ap-acme-shop-orders",
+            "Project=shop Environment=dev Name=ap-acme-orders-dev"
+            " action-platform:managed-by=action-platform action-platform:release=1.4.0"
+            " action-platform:scope=dev action-platform:organization=acme"
+            " action-platform:project=shop action-platform:app=orders"
+            " action-platform:prefix=ap-acme-orders",
         )
 
     def test_the_stack_is_named_after_the_scope(self):
@@ -750,13 +769,15 @@ class ConnectedAccountTest(unittest.TestCase):
         deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
         self.assertEqual(
             deploy[deploy.index("--stack-name") + 1],
-            "ap-acme-shop-orders-production",
+            "ap-acme-orders-production",
         )
 
-    def test_a_long_app_deploys_names_that_fit_and_share_its_prefix(self):
-        ctx = self.ctx("actionplatform-playground/playground-web/web-python-flask")
-        ctx.stage = "test"
+    def test_a_stack_made_before_keeps_its_name_and_its_prefix(self):
         prefix = "ap-actionplatform-playground-playground-web-we-3b2cd3"
+        ctx = self.ctx(
+            "actionplatform-playground/playground-web/web-python-flask", tagged=prefix
+        )
+        ctx.stage = "test"
 
         with self.patched():
             LambdaTarget().deploy(ctx)
@@ -775,7 +796,9 @@ class ConnectedAccountTest(unittest.TestCase):
             f"action-platform:prefix={prefix}", deploy[deploy.index("--tags") + 1]
         )
 
-    def test_the_function_name_fits_at_below_and_above_the_limit(self):
+    def test_a_stack_made_before_keeps_the_name_fitted_at_below_and_above_the_limit(
+        self,
+    ):
         head = "ap-acme-shop-"
         cases = {
             "below": ("a" * (53 - len(head)), "dev"),
@@ -786,7 +809,7 @@ class ConnectedAccountTest(unittest.TestCase):
         specs = {}
 
         for name, (app, scope) in cases.items():
-            ctx = self.ctx(f"acme/shop/{app}")
+            ctx = self.ctx(f"acme/shop/{app}", tagged=f"{head}{app}")
             ctx.stage = scope
             specs[name] = LambdaTarget().spec(ctx)
 
@@ -801,7 +824,10 @@ class ConnectedAccountTest(unittest.TestCase):
             self.assertTrue(spec.stack.startswith(f"{spec.connected.prefix}-"))
 
     def test_rollback_and_delete_reach_the_stack_the_deploy_named(self):
-        ctx = self.ctx("actionplatform-playground/playground-web/web-python-flask")
+        ctx = self.ctx(
+            "actionplatform-playground/playground-web/web-python-flask",
+            tagged="ap-actionplatform-playground-playground-web-we-3b2cd3",
+        )
         ctx.stage = "test"
         stack = "ap-actionplatform-playground-playground-web-we-3b2cd3-test"
 
@@ -831,7 +857,7 @@ class ConnectedAccountTest(unittest.TestCase):
             self.assertEqual(args[args.index("--policy-source-arn") + 1], self.ROLE)
             self.assertIn(
                 "ContextKeyName=aws:PrincipalTag/action-platform:prefix,"
-                "ContextKeyValues=ap-acme-shop-orders,ContextKeyType=string",
+                "ContextKeyValues=ap-acme-orders,ContextKeyType=string",
                 args,
             )
 
@@ -852,7 +878,7 @@ class ConnectedAccountTest(unittest.TestCase):
 
         connected = LambdaTarget().spec(ctx).connected
         self.assertEqual(
-            (connected.role, connected.prefix), (self.ROLE, "ap-acme-shop-orders")
+            (connected.role, connected.prefix), (self.ROLE, "ap-acme-orders")
         )
 
     def test_the_connect_command_fills_in_the_platform_and_the_organization(self):
@@ -948,6 +974,113 @@ class ConnectedAccountTest(unittest.TestCase):
         self.assertIn("ActionPlatformDeploy", text)
         self.assertIn("ActionPlatformAppBoundary", text)
         self.assertIn("aws:RequestTag/action-platform:prefix", text)
+
+    def test_a_template_with_the_labels_gets_them_as_parameters(self):
+        (self.root / "template.yaml").write_text(
+            "Parameters:\n  PermissionsBoundaryArn: {}\n  RolePath: {}\n"
+            + "".join(f"  {p}: {{}}\n" for p in PARAMETERS)
+        )
+        ctx = self.ctx()
+        ctx.env["AP_REPOSITORY"] = "https://token@github.com/acme/orders"
+
+        with self.patched():
+            LambdaTarget().deploy(ctx)
+
+        deploy = next(c for c in self.calls if c[:2] == ["sam", "deploy"])
+        overrides = deploy[deploy.index("--parameter-overrides") + 1]
+        self.assertTrue(
+            overrides.endswith(
+                " ActionPlatformOrganization=acme ActionPlatformProject=shop"
+                " ActionPlatformApp=orders ActionPlatformRelease=1.4.0"
+                " ActionPlatformRepository=https://github.com/acme/orders"
+                " ActionPlatformPrefix=ap-acme-orders"
+            ),
+            overrides,
+        )
+        self.assertIn(
+            "action-platform:repository=https://github.com/acme/orders",
+            deploy[deploy.index("--tags") + 1],
+        )
+        self.assertFalse(
+            [c for c in self.calls if c[1:3] == ["apigatewayv2", "tag-resource"]]
+        )
+        self.assertFalse(
+            [c for c in self.calls if c[2:3] == ["update-function-configuration"]]
+        )
+
+    def labelled(self, fail: bool = False):
+        def run(args, cwd=None, env=None):
+            key = " ".join(args[1:3])
+
+            if key == "cloudformation describe-stack-resources":
+                self.calls.append([Path(args[0]).name, *args[1:]])
+                return json.dumps(
+                    {
+                        "StackResources": [
+                            {
+                                "ResourceType": "AWS::ApiGatewayV2::Api",
+                                "PhysicalResourceId": "abc123",
+                                "StackId": "arn:aws:cloudformation:eu-west-1:1:stack/x/y",
+                            },
+                            {
+                                "ResourceType": "AWS::Lambda::Function",
+                                "PhysicalResourceId": "ap-acme-orders-dev-api",
+                            },
+                        ]
+                    }
+                )
+
+            if key == "apigatewayv2 tag-resource" and fail:
+                raise DeployError("AccessDenied")
+
+            return self.run_fake(args, cwd, env)
+
+        return mock.patch.multiple(
+            shell, run=run, require=lambda t, h: [f"/usr/bin/{t}"]
+        )
+
+    def test_an_overlay_from_before_the_labels_gets_them_after_the_deploy(self):
+        with self.labelled():
+            result = LambdaTarget().deploy(self.ctx())
+
+        tagged = next(
+            c for c in self.calls if c[1:3] == ["apigatewayv2", "tag-resource"]
+        )
+        self.assertEqual(
+            tagged[tagged.index("--resource-arn") + 1],
+            "arn:aws:apigateway:eu-west-1::/apis/abc123",
+        )
+        tags = json.loads(tagged[tagged.index("--tags") + 1])
+        self.assertEqual(tags["action-platform:app"], "orders")
+        self.assertEqual(tags["action-platform:prefix"], "ap-acme-orders")
+        described = next(
+            c for c in self.calls if c[2:3] == ["update-function-configuration"]
+        )
+        self.assertEqual(
+            described[described.index("--function-name") + 1],
+            "ap-acme-orders-dev-api",
+        )
+        self.assertEqual(
+            described[described.index("--description") + 1],
+            "orders (shop) · dev · managed by Action Platform",
+        )
+        self.assertTrue(result.ok)
+
+    def test_labels_that_cannot_be_set_do_not_fail_the_deploy(self):
+        with self.labelled(fail=True):
+            result = LambdaTarget().deploy(self.ctx())
+
+        self.assertTrue(result.ok)
+
+    def test_a_name_over_the_limit_is_refused_before_building(self):
+        ctx = self.ctx(f"acme/shop/{'a' * 40}")
+        ctx.stage = "s" * 20
+
+        with self.patched(), self.assertRaises(DeployError) as caught:
+            LambdaTarget().deploy(ctx)
+
+        self.assertIn("Lambda function name limit of 64", str(caught.exception))
+        self.assertNotIn(["sam", "build"], [c[:2] for c in self.calls])
 
 
 class ModuleEnvTest(unittest.TestCase):

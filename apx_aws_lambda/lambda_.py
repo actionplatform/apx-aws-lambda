@@ -13,7 +13,15 @@ from action_platform.core.exception import DeployError
 from action_platform.runtime.logging import emit
 
 from apx_aws_lambda import shell
-from apx_aws_lambda.abc import Access, Alias, Credentials, Health, Sam, Stack
+from apx_aws_lambda.abc import (
+    Access,
+    Alias,
+    Credentials,
+    Health,
+    Labelling,
+    Sam,
+    Stack,
+)
 from apx_aws_lambda.alias import LambdaAlias
 from apx_aws_lambda.checks import (
     AliasCheck,
@@ -30,6 +38,7 @@ from apx_aws_lambda.checks import (
 )
 from apx_aws_lambda.credentials import credentials_for
 from apx_aws_lambda.health import HttpHealth
+from apx_aws_lambda.labelling import StackLabelling
 from apx_aws_lambda.operations import LambdaOperations
 from apx_aws_lambda.sam import HINT, SamCli
 from apx_aws_lambda.spec import Options, Spec
@@ -44,6 +53,7 @@ class Parts:
     stack: Stack
     sam: Sam
     alias: Alias
+    labelling: Labelling
 
 
 class LambdaTarget(DeployTarget):
@@ -92,6 +102,7 @@ class LambdaTarget(DeployTarget):
             stack=CloudFormationStack(spec, access),
             sam=SamCli(spec, access),
             alias=LambdaAlias(spec, access),
+            labelling=StackLabelling(spec, access),
         )
 
     def operations(self) -> TargetOperations:
@@ -197,6 +208,7 @@ class LambdaTarget(DeployTarget):
     def deploy(self, ctx: Context) -> DeployResult:
         shell.require("sam", HINT)
         spec = self.spec(ctx)
+        stack = spec.stack
         parts = self.parts(spec, self.credentials(ctx, spec).access(spec))
 
         if spec.connected and not spec.takes_boundary:
@@ -215,7 +227,7 @@ class LambdaTarget(DeployTarget):
             reason = parts.stack.failure()
 
             if reason:
-                emit(f"aws/lambda: {spec.stack} failed:\n{reason}")
+                emit(f"aws/lambda: {stack} failed:\n{reason}")
 
             return DeployResult(
                 ok=False,
@@ -224,6 +236,7 @@ class LambdaTarget(DeployTarget):
                 error=reason.splitlines()[0] if reason else str(e)[-500:],
             )
 
+        parts.labelling.apply()
         url = url_of(outputs_of(parts.stack.describe()))
 
         if url and spec.options.health:
