@@ -460,6 +460,57 @@ class LambdaTargetTest(unittest.TestCase):
         self.assertFalse(d.ok)
         self.assertEqual(d.status, "ROLLBACK_COMPLETE")
         self.assertEqual(d.details["stack"], "shop-dev")
+        self.assertEqual(d.details["domains"], "")
+
+    def test_diagnose_names_the_custom_domains_the_stack_owns(self):
+        with self.fake(
+            {
+                "cloudformation describe-stacks": {
+                    "Stacks": [{"StackStatus": "UPDATE_COMPLETE", "Outputs": []}]
+                },
+                "cloudformation describe-stack-resources": {
+                    "StackResources": [
+                        {
+                            "ResourceType": "AWS::ApiGatewayV2::DomainName",
+                            "PhysicalResourceId": "api.example.com",
+                        },
+                        {
+                            "ResourceType": "AWS::ApiGateway::DomainName",
+                            "PhysicalResourceId": "rest.example.com",
+                        },
+                        {
+                            "ResourceType": "AWS::ApiGatewayV2::ApiMapping",
+                            "PhysicalResourceId": "m1",
+                        },
+                    ]
+                },
+            }
+        ):
+            d = LambdaTarget().diagnose(self.ctx())
+
+        self.assertEqual(d.details["domains"], "api.example.com,rest.example.com")
+        self.assertIn(
+            [
+                "aws",
+                "cloudformation",
+                "describe-stack-resources",
+                "--stack-name",
+                "shop-dev",
+            ],
+            [c[:5] for c in self.calls],
+        )
+
+    def test_a_missing_stack_reports_no_domains(self):
+        def run(args, cwd=None, env=None):
+            raise DeployError("Stack with id shop-dev does not exist")
+
+        with mock.patch.multiple(
+            shell, run=run, require=lambda tool, hint: [f"/usr/bin/{tool}"]
+        ):
+            d = LambdaTarget().diagnose(self.ctx())
+
+        self.assertEqual(d.status, "missing")
+        self.assertNotIn("domains", d.details)
 
     def test_without_the_overlay_it_says_so(self):
         (self.root / "samconfig.toml").unlink()

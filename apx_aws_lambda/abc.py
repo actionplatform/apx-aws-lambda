@@ -49,6 +49,10 @@ class Stack(ABC):
     def failure(self) -> str | None:
         """Why the latest operation failed: each FAILED resource and its reason."""
 
+    @abstractmethod
+    def domains(self) -> list[str]:
+        """The custom domain names the stack's resources own."""
+
 
 class Alias(ABC):
     """The function's `live` alias, the one the HTTP API invokes: which version it serves and how traffic splits between two."""
