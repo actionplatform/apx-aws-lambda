@@ -461,6 +461,30 @@ class LambdaTargetTest(unittest.TestCase):
         self.assertEqual(d.status, "ROLLBACK_COMPLETE")
         self.assertEqual(d.details["stack"], "shop-dev")
         self.assertEqual(d.details["domains"], "")
+        self.assertEqual(d.details["resources"], "")
+
+    def test_diagnose_names_the_resource_types_deleting_the_stack_removes(self):
+        with self.fake(
+            {
+                "cloudformation describe-stacks": {
+                    "Stacks": [{"StackStatus": "UPDATE_COMPLETE", "Outputs": []}]
+                },
+                "cloudformation describe-stack-resources": {
+                    "StackResources": [
+                        {"ResourceType": "AWS::Lambda::Function"},
+                        {"ResourceType": "AWS::DynamoDB::Table"},
+                        {"ResourceType": "AWS::Lambda::Function"},
+                        {"ResourceType": "AWS::IAM::Role"},
+                    ]
+                },
+            }
+        ):
+            d = LambdaTarget().diagnose(self.ctx())
+
+        self.assertEqual(
+            d.details["resources"],
+            "AWS::DynamoDB::Table,AWS::IAM::Role,AWS::Lambda::Function",
+        )
 
     def test_diagnose_names_the_custom_domains_the_stack_owns(self):
         with self.fake(
@@ -511,6 +535,7 @@ class LambdaTargetTest(unittest.TestCase):
 
         self.assertEqual(d.status, "missing")
         self.assertNotIn("domains", d.details)
+        self.assertNotIn("resources", d.details)
 
     def test_without_the_overlay_it_says_so(self):
         (self.root / "samconfig.toml").unlink()
