@@ -308,6 +308,7 @@ Resources:
                   - amplify:GetBranch
                   - amplify:UpdateBranch
                   - amplify:DeleteBranch
+                  - amplify:ListDomainAssociations
                   - amplify:ListTagsForResource
                   - amplify:UntagResource
                 Resource: !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*"
@@ -332,7 +333,7 @@ Resources:
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "5"
+    Value: "6"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn
