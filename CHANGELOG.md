@@ -1,3 +1,13 @@
+## v1.11.0 — 2026-11-30
+
+### Features
+- **naming:** in a connected account new stacks are `ap-<org>-<app>-<scope>` and their function `<stack>-api`: the project is left out and the organization, app and scope are never cut. A name over a limit of what the overlay creates is refused, naming it: the Lambda function (64, the tightest), the stack and the HTTP API (128), the log group (512). The organization is not shortened either, since `ap-<org>-` is what the connect stack's `TagSession` condition and every prefix-scoped statement match. The prefix comes from the session tag of the platform's token: the old `ap-<org>-<project>-<app>` keeps a stack's fitted name, so a stack made before is never recreated; `scoped` and `prefix_for` are shared with apx-aws-amplify (#112)
+- **labels:** every deploy tags the stack, and through it every resource that takes stack tags, with `Name`, `action-platform:organization`, `:project`, `:app`, `:scope`, `:release`, `:repository` (`AP_REPOSITORY`, credentials stripped), `:managed-by=action-platform` and `:prefix`. The overlay sets them on the HTTP API and its domain and gives the function the description `<app> (<project>) · <scope> · managed by Action Platform`, from `ActionPlatform*` parameters; an overlay from before them gets both after the deploy, and only warns when it cannot (#112)
+- **connect:** `TemplateVersion` 4 adds tagging under the prefix conditions for CloudFormation, Lambda, Logs, API Gateway and the tagging API, and `amplify:TagResource` now needs the resource's own prefix: before, a deploy could retag another app's Amplify app with its prefix (#112)
+
+### Bug Fixes
+- **labelling:** `emit` comes from `action_platform.runtime.logging` (#112)
+
 ## v1.10.2 — 2026-11-29
 
 ### Bug Fixes
