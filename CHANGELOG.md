@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13.2 — 2026-11-29
+
+### Bug Fixes
+- **sam:** build Python dependencies for the template's runtime (#131)
+
 ## v1.13.1 — 2026-11-29
 
 ### Bug Fixes
