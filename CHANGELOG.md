@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.15.0 — 2026-11-30
+
+### Features
+- **sam:** build Python dependencies for the runtime platform.toml names (#134)
+- **overlay:** render Runtime from the project's runtime setting (#134)
+- **runtimes:** list the Lambda runtimes with their deprecation dates and pin template.yaml's (#134)
+
+### Bug Fixes
+- **overlay:** cfn-lint leaves the runtime list to the runtime checks (#139)
+- **lambda:** deploy Ruby and Node on the build host's arch (#137)
+
+### Refactoring
+- **readiness:** read declared versions from the core and check template.yaml runs the runtime setting (#134)
+
+### Docs
+- **readme:** the runtime setting and the Lambda runtimes (#134)
+
+### Build
+- **deps:** require action-platform 0.62.0, the first with the language runtime (#134)
+
 ## v1.14.0 — 2026-11-30
 
 ### Bug Fixes
