@@ -18,7 +18,7 @@ from action_platform.core.language_runtime import (
     version,
 )
 
-from apx_aws_lambda import architecture, shell
+from apx_aws_lambda import architecture, native, shell
 from apx_aws_lambda.abc import Access, Readiness, Sam, Stack
 from apx_aws_lambda.spec import PREFIX_TAG, Spec
 from apx_aws_lambda.stack import FAILED_CREATION
@@ -55,12 +55,18 @@ UNSUPPORTED = {
 
 
 def excluded(spec: Spec) -> str | None:
-    """Why this app cannot run on aws/lambda, from its language or the overlay's `excludes`, or None."""
+    """Why this app cannot run on aws/lambda, from its language, a Node lockfile's native addons or the overlay's `excludes`, or None."""
     project = project_of(spec)
     language = str(project.get("language") or "")
 
     if language in UNSUPPORTED:
         return UNSUPPORTED[language]
+
+    if language == "node":
+        packages = native.in_lockfile(spec.files)
+
+        if packages:
+            return native.reason(packages)
 
     parts = [str(project.get(key) or "") for key in ("type", "stack", "template")]
 
@@ -81,7 +87,7 @@ class SupportedCheck(Readiness):
         if reason is None:
             return Check(self.id, True, "the template runs on aws/lambda")
 
-        return Check(self.id, False, reason, fix="deploy this app with docker")
+        return Check(self.id, False, reason, fix=native.FIX)
 
 
 class TemplateCheck(Readiness):

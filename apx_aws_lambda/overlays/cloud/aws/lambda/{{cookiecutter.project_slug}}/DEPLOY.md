@@ -14,6 +14,8 @@ Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64; Node on the arch of t
 
 Ruby apps do not run on aws/lambda: native gems built on the platform's Debian worker need a newer glibc than Lambda's Amazon Linux 2023. Deploy them with docker.
 
+Node apps whose dependencies carry native addons do not run on aws/lambda either, for the same reason. Readiness refuses one whose lockfile shows a production package that builds native code (`hasInstallScript` in `package-lock.json`, `requiresBuild` in `pnpm-lock.yaml`) and names it; a deploy whose built artifact holds a `*.node` file stops before `sam deploy`. Deploy them with docker. Pure-JS Node apps deploy as usual.
+
 `[build] start` (or `[build] package`, `[build] main`) in `platform.toml` overrides the language's default. `ap-build` comes with the platform's worker and with the `build-<language>` images; `pip install "ap-build @ git+https://github.com/actionplatform/images-base@v0.5.0"` puts it on a machine.
 
 The route is `/health` — API Gateway reserves `/ping` on `execute-api` and answers it itself.

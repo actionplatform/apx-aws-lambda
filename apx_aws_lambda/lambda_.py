@@ -15,7 +15,7 @@ from action_platform.core.language_runtime import RuntimeVersion
 from action_platform.plugins import machine_env
 from action_platform.runtime.logging import emit
 
-from apx_aws_lambda import shell
+from apx_aws_lambda import native, shell
 from apx_aws_lambda.abc import (
     Access,
     Alias,
@@ -248,6 +248,11 @@ class LambdaTarget(DeployTarget):
             )
 
         parts.sam.build()
+        addons = native.in_build(spec.root)
+
+        if addons:
+            raise DeployError(f"{native.reason(addons)}. To fix: {native.FIX}")
+
         parts.stack.clear_failed_creation()
 
         try:
