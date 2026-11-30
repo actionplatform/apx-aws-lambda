@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.14.0 — 2026-11-30
+
+### Bug Fixes
+- **credentials:** keep the worker's variables and identity out of aws and sam on the hosted platform (#129)
+
 ## v1.13.2 — 2026-11-29
 
 ### Bug Fixes
