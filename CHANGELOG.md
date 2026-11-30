@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13.1 — 2026-11-29
+
+### Bug Fixes
+- **connect:** grant amplify:ListBranches on the branches path (#126)
+
 ## v1.13.0 — 2026-11-29
 
 ### Features
