@@ -13,6 +13,7 @@ from typing import Any, Protocol
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
+from action_platform.plugins import machine_env
 
 from apx_aws_lambda.labels import PREFIX_TAG, Labels, repository_of
 from apx_aws_lambda.naming import (
@@ -301,7 +302,7 @@ def _connected(ctx: Context, options: Options) -> Connected | None:
     if options.role_arn:
         return None
 
-    role = ctx.env.get("AP_AWS_LAMBDA_ROLE_ARN") or os.environ.get(
+    role = ctx.env.get("AP_AWS_LAMBDA_ROLE_ARN") or machine_env().get(
         "AP_AWS_LAMBDA_ROLE_ARN"
     )
 

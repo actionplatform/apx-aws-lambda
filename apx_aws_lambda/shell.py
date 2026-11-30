@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +12,7 @@ from typing import Any
 
 from action_platform.core.exception import DeployError
 from action_platform.core.process import stream
+from action_platform.plugins import base_env, machine_env
 from action_platform.runtime.logging import emit
 
 MODULES = {"aws": "awscli", "sam": "samcli"}
@@ -34,10 +34,15 @@ def require(tool: str, hint: str) -> list[str]:
     raise DeployError(f"{tool} is not installed: {hint}")
 
 
+def tool_env(granted: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment `aws` and `sam` run with, `granted` on top: the user's own on a machine, only the base one on the hosted platform, never the worker's secrets."""
+    return {**base_env(), **machine_env(), **(granted or {})}
+
+
 def module_env(env: dict[str, str] | None) -> dict[str, str]:
-    """The child's environment: the caller's, or the process's, with SAM's telemetry off."""
+    """The child's environment: the caller's, or `tool_env()`, with SAM's telemetry off."""
     if env is None:
-        return {**os.environ, "SAM_CLI_TELEMETRY": "0"}
+        return {**tool_env(), "SAM_CLI_TELEMETRY": "0"}
 
     return {"SAM_CLI_TELEMETRY": "0", **env}
 

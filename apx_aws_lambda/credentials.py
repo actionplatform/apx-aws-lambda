@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import os
-
 from action_platform.core.context import Context
 from action_platform.core.exception import ActionPlatformError, DeployError
+from action_platform.plugins import hosted
 from action_platform.remote.client import Remote
 
 from apx_aws_lambda import shell
@@ -14,9 +13,15 @@ from apx_aws_lambda.spec import Spec
 
 
 class CliChain(Credentials):
-    """The caller's own: `aws sso login`, a profile, an instance role."""
+    """The caller's own: `aws sso login`, a profile, an instance role — a machine's only; on the hosted platform it would be the worker's."""
 
     def access(self, spec: Spec) -> Access:
+        if hosted():
+            raise DeployError(
+                "no AWS identity for this app: connect the organization's AWS account "
+                "in the AWS Lambda plugin, or set [deploy] role_arn"
+            )
+
         return Access(env=None)
 
 
@@ -34,7 +39,7 @@ class OwnRole(Credentials):
             spec.options.region,
         )
 
-        return Access(env={**os.environ, **granted})
+        return Access(env=shell.tool_env(granted))
 
 
 class ConnectedAccount(Credentials):
@@ -52,7 +57,7 @@ class ConnectedAccount(Credentials):
             spec.options.region,
         )
 
-        return Access(env={**os.environ, **granted}, deploy_role=spec.connected.role)
+        return Access(env=shell.tool_env(granted), deploy_role=spec.connected.role)
 
 
 def credentials_for(ctx: Context, spec: Spec) -> Credentials:
@@ -103,7 +108,7 @@ def exchange(
         region=region,
         env={
             k: v
-            for k, v in os.environ.items()
+            for k, v in shell.tool_env().items()
             if not k.startswith("AWS_ACCESS") and k != "AWS_SESSION_TOKEN"
         },
     )

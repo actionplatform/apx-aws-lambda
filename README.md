@@ -92,6 +92,8 @@ The target looks for credentials in this order:
 | neither, and the organization's AWS account ID (or deploy role ARN) set on the platform (Connect → Deploy → AWS Lambda), which every deploy job carries as `AP_AWS_LAMBDA_ROLE_ARN` with `AP_APP` | `sts assume-role-with-web-identity` on the connect stack's role with the platform's token for the app | the token's session tag and the role's policy, in your account |
 | neither | the AWS CLI's own chain: SSO, profile, instance role | whatever that identity may do |
 
+On the hosted platform only the first two apply: the role comes from `[deploy]` or the organization's options, never from the worker's `AWS_ROLE_ARN` or `AP_AWS_LAMBDA_ROLE_ARN`, a deploy with neither is refused rather than run as the worker's own identity, and `aws` and `sam` get a base environment (`PATH`, `HOME`, locale, proxy and certificate variables) plus the credentials the exchange granted — none of the worker's variables.
+
 ### A connected account (recommended)
 
 One CloudFormation stack, IAM only — no function, no table, nothing to upgrade. AWS itself trusts the platform's OIDC tokens; the token's session tag keeps each deploy inside its app.
@@ -171,7 +173,7 @@ role_arn = "arn:aws:iam::123456789012:role/shop-deploy"
 
 ### The AWS CLI's own credentials
 
-With neither `role_arn` nor a connected account, `aws` and `sam` use what the machine has: `aws sso login`, a profile, an instance role. Still no key in a file when you use SSO — but nothing ties the identity to one app.
+With neither `role_arn` nor a connected account, `aws` and `sam` use what the machine has: `aws sso login`, a profile, an instance role. Still no key in a file when you use SSO — but nothing ties the identity to one app. A machine only: the hosted platform refuses it.
 
 ## Deployment strategies
 
