@@ -104,3 +104,10 @@ class OverlayTest(unittest.TestCase):
         self.assertIn("IsArm64: !Equals [!Ref Architecture, arm64]", template)
         self.assertIn("layer:LambdaAdapterLayerArm64:25", template)
         self.assertIn("layer:LambdaAdapterLayerX86:25", template)
+
+    def test_cfn_lint_leaves_the_runtime_list_to_the_runtime_checks(self):
+        for language in ("node", "python", "go"):
+            self.assertIn(
+                "Metadata:\n  cfn-lint:\n    config:\n      ignore_checks:\n        - E3030\n",
+                self.render(language),
+            )
