@@ -26,6 +26,7 @@ from apx_aws_lambda.abc import (
 from apx_aws_lambda.alias import LambdaAlias
 from apx_aws_lambda.checks import (
     AliasCheck,
+    ArchitectureCheck,
     BoundaryCheck,
     CredentialsCheck,
     PermissionsCheck,
@@ -151,6 +152,14 @@ class LambdaTarget(DeployTarget):
                 return checks
 
         checks.append(AliasCheck().run(spec))
+        native = ArchitectureCheck().run(spec)
+
+        if native is not None:
+            checks.append(native)
+
+            if not native.ok:
+                return checks
+
         runtime = RuntimeCheck().run(spec)
 
         if runtime is not None:

@@ -94,3 +94,13 @@ class OverlayTest(unittest.TestCase):
         for name in PARAMETERS:
             with self.subTest(name=name):
                 self.assertIn(f"  {name}:\n    Type: String\n    Default: ''", template)
+
+    def test_the_architecture_parameter_picks_the_function_arch_and_its_adapter(self):
+        template = self.render("ruby")
+
+        self.assertIn("  Architecture:\n    Type: String\n    Default: arm64", template)
+        self.assertIn("AllowedValues: [arm64, x86_64]", template)
+        self.assertIn("Architectures: [!Ref Architecture]", template)
+        self.assertIn("IsArm64: !Equals [!Ref Architecture, arm64]", template)
+        self.assertIn("layer:LambdaAdapterLayerArm64:25", template)
+        self.assertIn("layer:LambdaAdapterLayerX86:25", template)
