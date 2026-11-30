@@ -305,7 +305,6 @@ Resources:
                   - amplify:GetApp
                   - amplify:UpdateApp
                   - amplify:DeleteApp
-                  - amplify:ListBranches
                   - amplify:GetBranch
                   - amplify:UpdateBranch
                   - amplify:DeleteBranch
@@ -315,6 +314,10 @@ Resources:
                 Condition:
                   StringEquals:
                     aws:ResourceTag/action-platform:prefix: "${aws:PrincipalTag/action-platform:prefix}"
+              - Sid: AmplifyListBranches
+                Effect: Allow
+                Action: amplify:ListBranches
+                Resource: !Sub "arn:aws:amplify:*:${AWS::AccountId}:apps/*/branches/*"
               - Sid: AmplifyDeploymentsAndJobs
                 Effect: Allow
                 Action:
@@ -329,7 +332,7 @@ Resources:
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "4"
+    Value: "5"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn
