@@ -15,6 +15,7 @@ from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
 from action_platform.plugins import machine_env
 
+from apx_aws_lambda import architecture
 from apx_aws_lambda.labels import PREFIX_TAG, Labels, repository_of
 from apx_aws_lambda.naming import (
     FUNCTION_SUFFIX,
@@ -190,7 +191,7 @@ class Spec:
 
     @property
     def overrides(self) -> list[str]:
-        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's name and the boundary of a connected account — the CLI flag replaces the file's, so they all go together."""
+        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's name, the boundary of a connected account and a Ruby or Node app's Architecture — the CLI flag replaces the file's, so they all go together."""
         own = [
             item
             for item in str(self.params.get("parameter_overrides") or "").split()
@@ -202,6 +203,10 @@ class Spec:
         if self.connected:
             own.append(f"PermissionsBoundaryArn={self.connected.boundary}")
             own.append(f"RolePath={self.connected.role_path}")
+
+        if self.architecture:
+            own = [i for i in own if i.split("=", 1)[0] != "Architecture"]
+            own.append(f"Architecture={self.architecture}")
 
         if self.takes_labels:
             own = [i for i in own if i.split("=", 1)[0] not in PARAMETERS]
@@ -284,6 +289,28 @@ class Spec:
         text = self.template_text
 
         return all(p in text for p in PARAMETERS)
+
+    @property
+    def language(self) -> str:
+        """`[project] language` in platform.toml, empty when it names none."""
+        try:
+            found = tomllib.loads(self.files.read_text("platform.toml") or "")
+        except tomllib.TOMLDecodeError:
+            return ""
+
+        project = found.get("project")
+
+        return str(project.get("language") or "") if isinstance(project, dict) else ""
+
+    @property
+    def architecture(self) -> str | None:
+        """The build host's arch for a Ruby or Node app whose template takes the `Architecture` parameter, else None: the template's default stands."""
+        if architecture.native(self.language) and architecture.declared(
+            self.template_text
+        ):
+            return architecture.host()
+
+        return None
 
     @property
     def takes_boundary(self) -> bool:

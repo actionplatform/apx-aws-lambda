@@ -1,6 +1,6 @@
 # Deploy — AWS Lambda (SAM)
 
-Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64) behind an HTTP API Gateway, the same way in every language: the **Lambda Web Adapter** layer starts the app as an HTTP server on `$PORT` (8080) and proxies the API Gateway events to it. `sam build` follows the one-line `Makefile` the overlay left — `ap-build package` — which assembles the app, its dependencies and `run.sh` (`exec <start command>`) into the function's artifact:
+Overlay `cloud/aws/lambda`. The app runs on Lambda (arm64; Ruby and Node on the arch of the machine that builds them, since their native gems and addons compile there, through the `Architecture` parameter) behind an HTTP API Gateway, the same way in every language: the **Lambda Web Adapter** layer starts the app as an HTTP server on `$PORT` (8080) and proxies the API Gateway events to it. `sam build` follows the one-line `Makefile` the overlay left — `ap-build package` — which assembles the app, its dependencies and `run.sh` (`exec <start command>`) into the function's artifact:
 
 | Language | Runtime | `ap-build package` | `run.sh` |
 |---|---|---|---|

@@ -6,6 +6,11 @@ Parameters:
   Stage:
     Type: String
     Default: dev
+  Architecture:
+    Type: String
+    Default: arm64
+    AllowedValues: [arm64, x86_64]
+    Description: The function's instruction set; Ruby and Node deploy on the arch their native dependencies were built for.
   DomainName:
     Type: String
     Default: ''
@@ -44,6 +49,7 @@ Parameters:
 
 Conditions:
   IsProd: !Equals [!Ref Stage, prod]
+  IsArm64: !Equals [!Ref Architecture, arm64]
   HasPermissionsBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, '']]
   HasCustomDomain: !Not [!Equals [!Ref DomainCertificateArn, '']]
   HasActionPlatform: !Not [!Equals [!Ref ActionPlatformApp, '']]
@@ -56,7 +62,7 @@ Globals:
 {%- else %}
     MemorySize: 512
 {%- endif %}
-    Architectures: [arm64]
+    Architectures: [!Ref Architecture]
 
 Resources:
   ApiFunction:
@@ -92,7 +98,10 @@ Resources:
       PermissionsBoundary: !If [HasPermissionsBoundary, !Ref PermissionsBoundaryArn, !Ref AWS::NoValue]
       RolePath: !Ref RolePath
       Layers:
-        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerArm64:25
+        - !If
+          - IsArm64
+          - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerArm64:25
+          - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerX86:25
       Environment:
         Variables:
           SCOPE: !Ref Stage

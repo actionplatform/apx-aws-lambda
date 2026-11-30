@@ -13,7 +13,7 @@ from typing import Any
 from action_platform.core.context import Check
 from action_platform.core.exception import DeployError
 
-from apx_aws_lambda import shell
+from apx_aws_lambda import architecture, shell
 from apx_aws_lambda.abc import Access, Readiness, Sam, Stack
 from apx_aws_lambda.spec import PREFIX_TAG, Files, Spec
 from apx_aws_lambda.stack import FAILED_CREATION
@@ -534,3 +534,28 @@ def layers_of(spec: Spec, region: str) -> list[str]:
     return sorted(
         set(re.findall(r"arn:aws:lambda:[\w-]+:\d{12}:layer:[\w-]+:\d+", text))
     )
+
+
+class ArchitectureCheck(Readiness):
+    """Whether a Ruby or Node app's function runs on the arch its native dependencies are built for: this host's. None for every other language."""
+
+    id = "template.architecture"
+
+    def run(self, spec: Spec) -> Check | None:
+        if not architecture.native(spec.language):
+            return None
+
+        host = architecture.host()
+
+        runs = spec.architecture or architecture.fixed(spec.template_text)
+
+        if runs == host:
+            return Check(self.id, True, f"the function runs on {host}, as it is built")
+
+        return Check(
+            self.id,
+            False,
+            f"template.yaml runs the function on {runs} and has no Architecture parameter, "
+            f"but {architecture.NATIVE[spec.language]} are built on this {host} host and cannot load on {runs}",
+            fix="apply the aws/lambda overlay again (action-platform cloud set aws/lambda), which adds the Architecture parameter, then release",
+        )
