@@ -1,5 +1,25 @@
 # Changelog
 
+## v3.0.0 — 2026-11-30
+
+### Breaking Changes
+- **naming:** end the organization and the app with -- in new names (#147)
+
+### Features
+- **deploy:** stop before sam deploy when the build holds a .node file (#151)
+- **readiness:** refuse a Node app whose lockfile shows native addons (#151)
+- **diagnose:** report the resource types of the scope's stack (#148)
+
+### Bug Fixes
+- **connect:** match every name by <prefix>-* (TemplateVersion 7) (#147)
+
+### Docs
+- aws/lambda refuses Node apps with native addons (#151)
+- names end the organization and the app with -- (#147)
+
+### Tests
+- **native:** cover the lockfile refusal, a pure-JS app and a built .node file (#151)
+
 ## v2.0.0 — 2026-11-30
 
 ### Breaking Changes
