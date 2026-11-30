@@ -52,7 +52,7 @@ def check(
             "sts",
             "get-caller-identity",
             region=region,
-            env={**os.environ, **granted},
+            env=shell.tool_env(granted),
         )
     except DeployError as e:
         text = str(e)

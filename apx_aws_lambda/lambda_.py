@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from action_platform.abc import DeployTarget, TargetOperations
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
+from action_platform.plugins import machine_env
 from action_platform.runtime.logging import emit
 
 from apx_aws_lambda import shell
@@ -80,7 +81,7 @@ class LambdaTarget(DeployTarget):
             or os.environ.get("AWS_REGION")
             or os.environ.get("AWS_DEFAULT_REGION"),
             config=config,
-            role_arn=role_arn or os.environ.get("AWS_ROLE_ARN"),
+            role_arn=role_arn or machine_env().get("AWS_ROLE_ARN"),
             session_name=session_name,
             app=app,
             health=health,
