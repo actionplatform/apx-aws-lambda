@@ -23,7 +23,7 @@ region = "us-east-1"
 """
 
 RESOURCES = {
-    "StackResources": [
+    "StackResourceSummaries": [
         {"ResourceType": "AWS::Lambda::Function", "PhysicalResourceId": "shop-dev-api"},
         {"ResourceType": "AWS::Logs::LogGroup", "PhysicalResourceId": "/shop/jobs"},
         {
@@ -52,11 +52,15 @@ class ObserverTest(unittest.TestCase):
         (self.root / "samconfig.toml").write_text(SAMCONFIG)
         self.calls: list[list[str]] = []
         self.answers: dict[str, dict] = {
-            "cloudformation describe-stack-resources": RESOURCES
+            "cloudformation list-stack-resources": RESOURCES
         }
+        self.refused: set[str] = set()
 
     def fake_run(self, args, cwd=None, env=None):
         self.calls.append(args[1:])
+
+        if self.refused & set(args):
+            raise shell.DeployError("aws failed: (AccessDeniedException)")
 
         return json.dumps(self.answers.get(" ".join(args[1:3]), {}))
 
@@ -101,7 +105,7 @@ class ObserverTest(unittest.TestCase):
         ]
 
         self.assertEqual(groups, ["/aws/lambda/shop-dev-api", "/shop/jobs"])
-        self.assertEqual([line.timestamp for line in lines], [10, 20, 20])
+        self.assertEqual([line.timestamp for line in lines], [10, 10, 20])
         self.assertEqual(lines[-1].message, "b")
         self.assertEqual(lines[-1].stream, "s1")
 
@@ -137,9 +141,36 @@ class ObserverTest(unittest.TestCase):
         self.assertEqual(alerts[0].reason, "Threshold Crossed")
         self.assertEqual(alerts[0].updated_at, 1796724000000)
 
+    def test_a_log_group_the_role_cannot_read_is_skipped(self):
+        self.refused = {"/shop/jobs"}
+        self.answers["logs filter-log-events"] = {
+            "events": [{"timestamp": 10, "message": "a"}]
+        }
+
+        lines = self.observer().logs(ObserveQuery.bounded())
+
+        self.assertEqual([line.message for line in lines], ["a"])
+
+    def test_a_refused_alarm_is_left_out_and_the_others_read(self):
+        resources = RESOURCES["StackResourceSummaries"] + [
+            {"ResourceType": "AWS::CloudWatch::Alarm", "PhysicalResourceId": "mine"}
+        ]
+        self.answers["cloudformation list-stack-resources"] = {
+            "StackResourceSummaries": resources
+        }
+        self.answers["cloudwatch describe-alarms"] = {
+            "MetricAlarms": [{"AlarmName": "mine", "StateValue": "OK"}]
+        }
+        self.refused = {"shop-dev-5xx"}
+
+        alerts = self.observer().alerts(ObserveQuery.bounded())
+
+        self.assertEqual([a.name for a in alerts], ["mine"])
+        self.assertEqual(len(self.call("cloudwatch describe-alarms")), 3)
+
     def test_a_stack_without_alarms_asks_nothing(self):
-        self.answers["cloudformation describe-stack-resources"] = {
-            "StackResources": RESOURCES["StackResources"][:1]
+        self.answers["cloudformation list-stack-resources"] = {
+            "StackResourceSummaries": RESOURCES["StackResourceSummaries"][:1]
         }
 
         self.assertEqual(self.observer().alerts(ObserveQuery.bounded()), [])
@@ -153,7 +184,12 @@ class ObserverTest(unittest.TestCase):
                     "Duration": 0.25,
                     "HasFault": True,
                     "Http": {"HttpMethod": "GET", "HttpURL": "https://x/health"},
-                }
+                    "ServiceIds": [{"Name": "shop-dev-api"}],
+                },
+                {
+                    "Id": "1-67890abd-0123456789abcdef01234567",
+                    "ServiceIds": [{"Name": "another-app-api"}],
+                },
             ]
         }
 
@@ -169,13 +205,14 @@ class ObserverTest(unittest.TestCase):
             call[call.index("--filter-expression") + 1],
             '(service("shop-dev-api")) AND (responsetime > 1)',
         )
+        self.assertEqual(len(traces), 1)
         self.assertEqual(traces[0].name, "GET https://x/health")
         self.assertEqual(traces[0].status, "fault")
         self.assertEqual(traces[0].duration_ms, 250)
         self.assertEqual(traces[0].started_at, 0x67890ABC * 1000)
 
     def test_a_stack_without_functions_has_no_traces(self):
-        self.answers["cloudformation describe-stack-resources"] = {}
+        self.answers["cloudformation list-stack-resources"] = {}
         driver = CloudWatchObserver(mock.Mock(region="us-east-1"), Access(None))
         driver.spec.stack = "shop-dev"
 
