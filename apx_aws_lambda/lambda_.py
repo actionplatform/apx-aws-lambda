@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from action_platform.abc import DeployTarget, TargetOperations
+from action_platform.abc import DeployTarget, ObserveDriver, TargetOperations
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
 from action_platform.core.language_runtime import RuntimeVersion
@@ -44,6 +44,7 @@ from apx_aws_lambda.checks import (
 from apx_aws_lambda.credentials import credentials_for
 from apx_aws_lambda.health import HttpHealth
 from apx_aws_lambda.labelling import StackLabelling
+from apx_aws_lambda.observe import CloudWatchObserver
 from apx_aws_lambda.operations import LambdaOperations
 from apx_aws_lambda.runtimes import pin, runtimes_of
 from apx_aws_lambda.sam import HINT, SamCli
@@ -325,6 +326,17 @@ class LambdaTarget(DeployTarget):
                 "resources": ",".join(parts.stack.resource_types()),
             },
         )
+
+    def observer(self, ctx: Context) -> ObserveDriver | None:
+        """The scope's stack read with the identity its deploy acts as; None when there is none here."""
+        try:
+            spec = self.spec(ctx)
+            access = self.credentials(ctx, spec).access(spec)
+            spec.stack
+        except DeployError:
+            return None
+
+        return CloudWatchObserver(spec, access)
 
     def delete(self, ctx: Context) -> None:
         """The stage's stack goes, and with it the execution role SAM created."""

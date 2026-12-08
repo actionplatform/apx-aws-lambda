@@ -160,6 +160,14 @@ Resources:
                 Effect: Allow
                 Action: cloudwatch:GetMetricStatistics
                 Resource: "*"
+              - Sid: OwnAlarms
+                Effect: Allow
+                Action: cloudwatch:DescribeAlarms
+                Resource: !Sub "arn:aws:cloudwatch:*:${AWS::AccountId}:alarm:${!aws:PrincipalTag/action-platform:prefix}-*"
+              - Sid: TraceSummaries
+                Effect: Allow
+                Action: xray:GetTraceSummaries
+                Resource: "*"
               - Sid: PublicLayers
                 Effect: Allow
                 Action: lambda:GetLayerVersion
@@ -333,7 +341,7 @@ Resources:
 Outputs:
   TemplateVersion:
     Description: Bumped when the deploy role's policy changes; update the stack when it is behind the plugin's
-    Value: "7"
+    Value: "8"
   DeployRoleArn:
     Description: Paste on the platform - Plugins, AWS Lambda, Configure, Deploy role ARN
     Value: !GetAtt DeployRole.Arn

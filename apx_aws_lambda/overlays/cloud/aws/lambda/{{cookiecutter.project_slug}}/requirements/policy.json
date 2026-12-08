@@ -57,6 +57,22 @@
       "Resource": "*"
     },
     {
+      "Sid": "Alarms",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:DescribeAlarms"
+      ],
+      "Resource": "arn:aws:cloudwatch:*:ACCOUNT_ID:alarm:{{ cookiecutter.project_slug }}-*"
+    },
+    {
+      "Sid": "TraceSummaries",
+      "Effect": "Allow",
+      "Action": [
+        "xray:GetTraceSummaries"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "LambdaLayerPublish",
       "Effect": "Allow",
       "Action": [
@@ -99,6 +115,7 @@
         "logs:DeleteLogGroup",
         "logs:PutRetentionPolicy",
         "logs:DescribeLogGroups",
+        "logs:FilterLogEvents",
         "logs:TagLogGroup"
       ],
       "Resource": "arn:aws:logs:*:ACCOUNT_ID:log-group:/aws/lambda/{{ cookiecutter.project_slug }}-*"
