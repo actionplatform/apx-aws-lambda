@@ -68,6 +68,7 @@ On a hosted platform an instance owner installs the plugin first, under Admin �
 | Runtimes | the Lambda runtimes per language with AWS's deprecation dates (`LambdaTarget.runtimes`), which the platform offers in the app's Settings › Runtime; changing it rewrites `Runtime:` in template.yaml (`pin_runtime`), and the build installs Python dependencies for the runtime platform.toml names |
 | Rollback | CloudFormation `rollback-stack` — previous stack state |
 | Diagnose | stack status and the HTTP API url |
+| Observe | `action-platform logs`, `traces` and `alerts` for a scope read its stack with the identity the deploy acts as: logs from the log groups of the stack's functions and of its `AWS::Logs::LogGroup` resources (`logs:FilterLogEvents`, the first `limit` events of the window, oldest first; `filter` is a CloudWatch filter pattern), alarms from the stack's `AWS::CloudWatch::Alarm` and `CompositeAlarm` resources (`cloudwatch:DescribeAlarms`), traces of the stack's functions (`xray:GetTraceSummaries`, at most the last six hours; `filter` is an X-Ray filter expression, and a function without active tracing has none). The resources come from `cloudformation:DescribeStackResources`. No identity here, or no stack name, and the target reads nothing |
 | Destroy | `sam delete` of the stage's stack, the execution role SAM created with it |
 | Tools | `aws_lambda_stacks`, `aws_lambda_functions` |
 | Commands | `action-platform aws-lambda connect\|stacks\|functions` |
@@ -203,6 +204,8 @@ The CloudFormation update moves `live` to the new version before `deploy_new` pu
 
 ### Migrating an existing install
 
+- **The stack, `TemplateVersion` 8.** Adds `cloudwatch:DescribeAlarms` on alarms named `<prefix>-*` (what CloudFormation names the stack's alarms) and `xray:GetTraceSummaries`, which takes no resource, for `alerts` and `traces`. Logs need nothing new: the role's `logs:*` on the app's log groups covers `logs:FilterLogEvents`. A stack at `TemplateVersion` 7 deploys and reads logs; `alerts` and `traces` are refused until it is updated.
+- **Your own role** (`role_arn`), for `logs`, `traces` and `alerts`: add `logs:FilterLogEvents` on the log groups, `cloudformation:DescribeStackResources` on the stack, `cloudwatch:DescribeAlarms` and `xray:GetTraceSummaries` (see `requirements/policy.json`).
 - **The stack, `TemplateVersion` 7.** Every name pattern is `<prefix>-*`: stacks, functions, layers and log groups were `<prefix>*`, which let `ap-acme-web` reach `ap-acme-web-x-…`. With it the platform signs `ap-<org>--<app>-` for new names, so an app's resources are named `ap-<org>--<app>--<scope>`. A scope made before keeps its old prefix, names and access. A resource made under the short-lived `ap-<org>-<app>-<scope>` name is made again under the new one on its next deploy; delete the old stack or Amplify app by hand. Update the stack before or after the platform: v7 still deploys the names before, v6 deploys the new ones but leaves the overlap open until it is updated.
 - **The stack, `TemplateVersion` 5.** `amplify:ListBranches` moves to its own statement on `apps/*/branches/*`. IAM authorizes it on the branches path, which carries no tags, so under the prefix condition every `aws/amplify` deploy was refused at `list-branches`. A stack at `TemplateVersion` 4 or older cannot deploy to Amplify Hosting; update it.
 - **The stack, `TemplateVersion` 4.** Adds explicit tagging under the prefix conditions: `cloudformation:TagResource`/`UntagResource` on the app's stacks, `lambda:TagResource`/`UntagResource`/`ListTags` on its functions, `logs:TagResource`/`UntagResource`/`TagLogGroup`/`ListTagsForResource` on its log groups, API Gateway tags and `tag:TagResources` only with the app's own prefix tag in the request, `tag:UntagResources` for any tag but the prefix, and `amplify:TagResource` split from `amplify:CreateApp` so it reaches only apps and branches that already carry the app's prefix (before, a request carrying its own prefix could retag any Amplify app). A stack at `TemplateVersion` 3 still deploys: the role's `lambda:*`, `logs:*`, `cloudformation:*` and `apigateway:*` on the app's resources already cover the tags.
@@ -236,7 +239,7 @@ Independent of how credentials are obtained:
 - `AWS_REGION` or `region` under `[deploy]`.
 - Network: `*.amazonaws.com`.
 - Connecting the account: credentials for it that may create IAM resources, once — AWS CloudShell through the Connect AWS button, the console, or `aws` for `action-platform aws-lambda connect`.
-- `action-platform` 0.32.0 or newer: the Connect AWS button is an option action of the core.
+- `action-platform` 0.74.0 or newer: the core resolves `logs`, `traces` and `alerts` through `DeployTarget.observer`.
 
 ### Windows
 
@@ -265,6 +268,7 @@ The tests fake `aws` and `sam`; nothing reaches AWS.
 | `spec.py` | `Spec`: samconfig, stack, region and — for a connected account — prefix, deploy role, boundary, resolved once per call without calling AWS |
 | `credentials.py` | `Credentials`: `OwnRole` (`[deploy] role_arn`), `ConnectedAccount`, `CliChain` — which identity `aws` and `sam` act as |
 | `stack.py` | `Stack`: the CloudFormation stack — status, outputs, clearing a failed first creation, rollback |
+| `observe.py` | `CloudWatchObserver`: the core's `ObserveDriver` — the stack's logs, alarms and traces |
 | `sam.py` | `Sam`: build, deploy, delete, validate |
 | `health.py` | `Health`: the function answers its health route after the deploy |
 | `checks.py` | `Readiness`: one class per check |
