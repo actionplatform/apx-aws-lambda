@@ -183,7 +183,7 @@ class ConnectTaggingTest(unittest.TestCase):
         )
 
     def test_the_template_version_says_the_policy_changed(self):
-        self.assertEqual(self.version, "7")
+        self.assertEqual(self.version, "8")
 
 
 ACCOUNT = "123456789012"
