@@ -14,8 +14,7 @@
         "cloudformation:CreateChangeSet",
         "cloudformation:ExecuteChangeSet",
         "cloudformation:GetTemplateSummary",
-        "cloudformation:ListStackResources",
-        "cloudformation:DescribeStackResources"
+        "cloudformation:ListStackResources"
       ],
       "Resource": "arn:aws:cloudformation:*:ACCOUNT_ID:stack/{{ cookiecutter.project_slug }}-*/*"
     },
