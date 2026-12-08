@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.1.0 — 2026-12-08
+
+### Features
+- **observe:** read the stack's logs, alarms and traces (#154) (#155)
+
 ## v3.0.0 — 2026-11-30
 
 ### Breaking Changes
