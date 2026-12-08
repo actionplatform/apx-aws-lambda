@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from action_platform.abc import ObserveDriver
+from action_platform.core.exception import DeployError
 from action_platform.core.observe import Alert, LogLine, ObserveQuery, TraceSummary
 
 from apx_aws_lambda import shell
@@ -18,6 +19,7 @@ ALARM = "AWS::CloudWatch::Alarm"
 COMPOSITE_ALARM = "AWS::CloudWatch::CompositeAlarm"
 MAX_TRACE_MINUTES = 6 * 60
 ALARM_BATCH = 100
+UNREADABLE = ("ResourceNotFoundException", "AccessDenied")
 
 
 class CloudWatchObserver(ObserveDriver):
@@ -35,10 +37,10 @@ class CloudWatchObserver(ObserveDriver):
     def _resources(self) -> list[dict]:
         return self._aws(
             "cloudformation",
-            "describe-stack-resources",
+            "list-stack-resources",
             "--stack-name",
             self.spec.stack,
-        ).get("StackResources", [])
+        ).get("StackResourceSummaries", [])
 
     def _owned(self, *types: str) -> list[str]:
         return [
@@ -88,7 +90,15 @@ class CloudWatchObserver(ObserveDriver):
             if query.filter:
                 args += ["--filter-pattern", query.filter]
 
-            for event in self._aws(*args).get("events", []):
+            try:
+                events = self._aws(*args).get("events", [])
+            except DeployError as e:
+                if not unreadable(e):
+                    raise
+
+                continue
+
+            for event in events:
                 lines.append(
                     LogLine(
                         timestamp=int(event.get("timestamp") or 0),
@@ -99,24 +109,37 @@ class CloudWatchObserver(ObserveDriver):
 
         lines.sort(key=lambda line: line.timestamp)
 
-        return lines[-query.limit :]
+        return lines[: query.limit]
+
+    def _alarms(self, names: list[str]) -> list[dict]:
+        """The alarms of `names`; when one of them is refused, each is asked alone and the refused ones are left out."""
+        args = [
+            "cloudwatch",
+            "describe-alarms",
+            "--alarm-types",
+            "MetricAlarm",
+            "CompositeAlarm",
+        ]
+
+        try:
+            data = self._aws(*args, "--alarm-names", *names)
+        except DeployError as e:
+            if not unreadable(e):
+                raise
+
+            if len(names) == 1:
+                return []
+
+            return [row for name in names for row in self._alarms([name])]
+
+        return data.get("MetricAlarms", []) + data.get("CompositeAlarms", [])
 
     def alerts(self, query: ObserveQuery) -> list[Alert]:
         names = self._owned(ALARM, COMPOSITE_ALARM)
         found: list[Alert] = []
 
         for i in range(0, len(names), ALARM_BATCH):
-            data = self._aws(
-                "cloudwatch",
-                "describe-alarms",
-                "--alarm-types",
-                "MetricAlarm",
-                "CompositeAlarm",
-                "--alarm-names",
-                *names[i : i + ALARM_BATCH],
-            )
-
-            for row in data.get("MetricAlarms", []) + data.get("CompositeAlarms", []):
+            for row in self._alarms(names[i : i + ALARM_BATCH]):
                 found.append(
                     Alert(
                         name=row.get("AlarmName", ""),
@@ -163,10 +186,19 @@ class CloudWatchObserver(ObserveDriver):
             "--max-items",
             str(query.limit),
         )
-        found = [summary_of(row) for row in data.get("TraceSummaries", [])]
+        owned = set(functions)
+        found = [
+            summary_of(row)
+            for row in data.get("TraceSummaries", [])
+            if owned & {s.get("Name") for s in row.get("ServiceIds") or []}
+        ]
         found.sort(key=lambda t: t.started_at)
 
         return found[-query.limit :]
+
+
+def unreadable(error: DeployError) -> bool:
+    return any(code in str(error) for code in UNREADABLE)
 
 
 def window_start(since_minutes: int) -> int:
