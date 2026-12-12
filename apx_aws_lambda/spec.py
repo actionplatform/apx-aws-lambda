@@ -56,6 +56,12 @@ class Options:
     max_errors: int = 0
     max_throttles: int = 0
     health_window: int = 300
+    scopes: dict[str, dict[str, str]] = field(default_factory=dict)
+
+    def scope_option(self, scope: str, key: str) -> str | None:
+        value = (self.scopes.get(scope) or {}).get(key)
+
+        return str(value) if value else None
 
 
 @dataclass(frozen=True)
@@ -155,7 +161,13 @@ class Spec:
 
     @property
     def config_env(self) -> str:
-        return "prod" if self.scope == "prod" else "default"
+        return self.options.scope_option(self.scope, "config_env") or (
+            "prod" if self.scope == "prod" else "default"
+        )
+
+    @property
+    def stage(self) -> str:
+        return self.options.scope_option(self.scope, "stage") or self.scope
 
     @property
     def params(self) -> dict[str, Any]:
@@ -191,14 +203,14 @@ class Spec:
 
     @property
     def overrides(self) -> list[str]:
-        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's name, the boundary of a connected account and a Node app's Architecture — the CLI flag replaces the file's, so they all go together."""
+        """`--parameter-overrides`: the stage's own from samconfig.toml, then Stage set to the scope's `stage` (its name unless `[deploy.scopes]` says otherwise), the boundary of a connected account and a Node app's Architecture — the CLI flag replaces the file's, so they all go together."""
         own = [
             item
             for item in str(self.params.get("parameter_overrides") or "").split()
             if item.split("=", 1)[0]
             not in ("Stage", "PermissionsBoundaryArn", "RolePath")
         ]
-        own.append(f"Stage={self.scope}")
+        own.append(f"Stage={self.stage}")
 
         if self.connected:
             own.append(f"PermissionsBoundaryArn={self.connected.boundary}")
