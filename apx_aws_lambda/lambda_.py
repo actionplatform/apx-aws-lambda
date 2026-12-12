@@ -79,6 +79,7 @@ class LambdaTarget(DeployTarget):
         max_errors: int = 0,
         max_throttles: int = 0,
         health_window: int = 300,
+        scopes: dict[str, dict[str, str]] | None = None,
         **_: object,
     ) -> None:
         self.options = Options(
@@ -94,6 +95,7 @@ class LambdaTarget(DeployTarget):
             max_errors=max_errors,
             max_throttles=max_throttles,
             health_window=health_window,
+            scopes=dict(scopes or {}),
         )
 
     @classmethod

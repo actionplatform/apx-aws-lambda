@@ -112,6 +112,27 @@ class LambdaTargetTest(unittest.TestCase):
         self.assertEqual(result.url, "https://x")
         self.assertEqual(result.version, "1.2.0")
 
+    def test_a_scope_mapped_under_deploy_scopes_picks_its_environment_and_stage(self):
+        target = LambdaTarget(
+            scopes={"prod-lambda": {"config_env": "prod", "stage": "prod"}}
+        )
+
+        spec = target.spec(self.ctx("prod-lambda"))
+
+        self.assertEqual(spec.config_env, "prod")
+        self.assertEqual(spec.stack, "shop-prod")
+        self.assertIn("Stage=prod", spec.overrides[1])
+
+    def test_a_scope_without_a_mapping_keeps_the_default_environment_and_stage(self):
+        target = LambdaTarget(scopes={"prod-lambda": {"config_env": "prod"}})
+
+        other = target.spec(self.ctx("dev"))
+        partial = target.spec(self.ctx("prod-lambda"))
+
+        self.assertEqual(other.config_env, "default")
+        self.assertEqual(other.overrides[1], "Stage=dev")
+        self.assertEqual(partial.overrides[1], "Stage=prod-lambda")
+
     def test_a_stack_left_in_rollback_complete_is_deleted_before_the_deploy(self):
         target = LambdaTarget()
         statuses = iter(["ROLLBACK_COMPLETE", "UPDATE_COMPLETE"])
