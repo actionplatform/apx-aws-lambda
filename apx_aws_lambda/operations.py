@@ -68,6 +68,10 @@ class LambdaOperations(TargetOperations):
 
         try:
             spec = self.target.spec(ctx.deploy)
+
+            if step.__name__ in WRITES:
+                spec.deployable()
+
             access = self.target.credentials(ctx.deploy, spec).access(spec)
             emit(f"function {spec.function} in {spec.region or 'the default region'}")
             parts = self.target.parts(spec, access)
@@ -342,6 +346,7 @@ class LambdaOperations(TargetOperations):
         return now["version"] if now["version"] != new else None
 
 
+WRITES = ("_deploy_new", "_shift", "_replace", "_retire_old", "_rollback")
 MOVES = ("_deploy_new", "_shift", "_replace", "_retire_old", "_rollback", "_status")
 
 

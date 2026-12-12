@@ -33,6 +33,7 @@ from apx_aws_lambda.checks import (
     CredentialsCheck,
     PermissionsCheck,
     RuntimeCheck,
+    SharedStackCheck,
     StackNameCheck,
     StackStateCheck,
     SupportedCheck,
@@ -80,6 +81,8 @@ class LambdaTarget(DeployTarget):
         max_throttles: int = 0,
         health_window: int = 300,
         scopes: dict[str, dict[str, str]] | None = None,
+        main_scope: str | None = None,
+        shared_scopes: list[str] | tuple[str, ...] = (),
         **_: object,
     ) -> None:
         self.options = Options(
@@ -96,6 +99,8 @@ class LambdaTarget(DeployTarget):
             max_throttles=max_throttles,
             health_window=health_window,
             scopes=dict(scopes or {}),
+            main_scope=main_scope,
+            shared_scopes=tuple(shared_scopes),
         )
 
     @classmethod
@@ -108,6 +113,9 @@ class LambdaTarget(DeployTarget):
 
     def spec(self, ctx: Context) -> Spec:
         return Spec.of(ctx, self.options)
+
+    def covers(self, ctx: Context) -> list[str]:
+        return self.spec(ctx).covers
 
     def credentials(self, ctx: Context, spec: Spec) -> Credentials:
         return credentials_for(ctx, spec)
@@ -135,6 +143,7 @@ class LambdaTarget(DeployTarget):
         shell.require("sam", HINT)
         shell.require("aws", "https://aws.amazon.com/cli/")
         spec = self.spec(ctx)
+        spec.deployable()
         reason = excluded(spec)
 
         if reason is not None:
@@ -159,7 +168,12 @@ class LambdaTarget(DeployTarget):
             ToolCheck("aws", "https://aws.amazon.com/cli/").run(spec),
         ]
 
-        for gate in (SupportedCheck(), TemplateCheck(), StackNameCheck()):
+        for gate in (
+            SupportedCheck(),
+            SharedStackCheck(),
+            TemplateCheck(),
+            StackNameCheck(),
+        ):
             checks.append(gate.run(spec))
 
             if not checks[-1].ok:
@@ -240,6 +254,7 @@ class LambdaTarget(DeployTarget):
     def deploy(self, ctx: Context) -> DeployResult:
         shell.require("sam", HINT)
         spec = self.spec(ctx)
+        spec.deployable()
         stack = spec.stack
         parts = self.parts(spec, self.credentials(ctx, spec).access(spec))
 
@@ -300,6 +315,7 @@ class LambdaTarget(DeployTarget):
             )
 
         spec = self.spec(ctx)
+        spec.deployable()
         self.parts(spec, self.credentials(ctx, spec).access(spec)).stack.rollback()
 
     def diagnose(self, ctx: Context) -> Diagnosis:
@@ -343,6 +359,7 @@ class LambdaTarget(DeployTarget):
     def delete(self, ctx: Context) -> None:
         """The stage's stack goes, and with it the execution role SAM created."""
         spec = self.spec(ctx)
+        spec.deployable()
         parts = self.parts(spec, self.credentials(ctx, spec).access(spec))
 
         if parts.stack.describe() is None:
