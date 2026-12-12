@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.3.0 — 2026-12-12
+
+### Features
+- **stack:** let several scopes share one stack (#1940) (#159)
+
 ## v3.2.0 — 2026-12-12
 
 ### Features
