@@ -105,6 +105,20 @@ class TemplateCheck(Readiness):
         )
 
 
+class SharedStackCheck(Readiness):
+    id = "stack.shared"
+
+    def run(self, spec: Spec) -> Check:
+        try:
+            spec.deployable()
+        except DeployError as e:
+            return Check(
+                self.id, False, str(e), fix=f"deploy the {spec.owner!r} scope instead"
+            )
+
+        return Check(self.id, True, "deployed on its own stack")
+
+
 class StackNameCheck(Readiness):
     id = "stack.name"
 

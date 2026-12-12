@@ -50,6 +50,7 @@ On a hosted platform an instance owner installs the plugin first, under Admin â†
   - [A role of your own (OIDC)](#a-role-of-your-own-oidc)
   - [The AWS CLI's own credentials](#the-aws-clis-own-credentials)
 - [Deployment strategies](#deployment-strategies)
+- [Several scopes on one stack](#several-scopes-on-one-stack)
 - [Where the deploy runs](#where-the-deploy-runs)
 - [Tools and commands](#tools-and-commands)
 - [Requirements](#requirements)
@@ -227,6 +228,18 @@ The CloudFormation update moves `live` to the new version before `deploy_new` pu
 - **The stack.** Update the connect stack (`TemplateVersion` 2): it adds `cloudwatch:GetMetricStatistics` to `ActionPlatformDeploy`, which `health` needs. Lambda actions on versions and the alias are already inside the role's `lambda:*` on the app's functions.
 - **Each app.** Apply the overlay again (Configuration â†’ **Deploy target**, or `action-platform cloud set aws/lambda`) and deploy once: the template gains the alias and the HTTP API starts invoking it, an ordinary stack update. Until then the strategy operations answer that the function has no `live` alias, and a plain deploy works as before.
 - **Your own role** (`role_arn`): add `cloudwatch:GetMetricStatistics` (see `requirements/policy.json`).
+
+## Several scopes on one stack
+
+Each scope gets its own stack by default. When one SAM stack runs workers or jobs the platform tracks as separate scopes, name the scope whose deploy updates the stack and the scopes that live on it:
+
+```toml
+[deploy]
+main_scope = "web"
+shared_scopes = ["worker", "job"]
+```
+
+Deploying `web` updates the stack once and records the release on `worker` and `job` too (it needs a core that supports `DeployTarget.covers`). Those scopes read the stack of `web` (diagnose, observe, health) but are never deployed, rolled back or deleted on their own: each of those refuses with an error that names `web`, and readiness reports `stack.shared` as failed. `shared_scopes` needs `main_scope`, and `main_scope` cannot be in it. Without these options nothing changes.
 
 ## Where the deploy runs
 

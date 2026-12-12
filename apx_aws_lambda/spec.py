@@ -57,11 +57,27 @@ class Options:
     max_throttles: int = 0
     health_window: int = 300
     scopes: dict[str, dict[str, str]] = field(default_factory=dict)
+    main_scope: str | None = None
+    shared_scopes: tuple[str, ...] = ()
 
     def scope_option(self, scope: str, key: str) -> str | None:
         value = (self.scopes.get(scope) or {}).get(key)
 
         return str(value) if value else None
+
+    def __post_init__(self) -> None:
+        if not self.shared_scopes:
+            return
+
+        if not self.main_scope:
+            raise DeployError(
+                "shared_scopes needs main_scope: the scope whose deploy updates the shared stack"
+            )
+
+        if self.main_scope in self.shared_scopes:
+            raise DeployError(
+                f"main_scope {self.main_scope!r} cannot also be in shared_scopes"
+            )
 
 
 @dataclass(frozen=True)
@@ -160,9 +176,33 @@ class Spec:
         return found if isinstance(found, Path) else None
 
     @property
+    def owner(self) -> str:
+        """The scope whose stack this one runs on: `main_scope` for a scope in `shared_scopes`, else itself."""
+        return self.options.main_scope if self.shares else self.scope
+
+    @property
+    def shares(self) -> bool:
+        return self.scope in self.options.shared_scopes
+
+    @property
+    def covers(self) -> list[str]:
+        """The scopes one deploy of this one also ships to: the shared ones when it is the main scope."""
+        if self.options.main_scope and self.scope == self.options.main_scope:
+            return list(self.options.shared_scopes)
+
+        return []
+
+    def deployable(self) -> None:
+        """Refuses a scope that shares another's stack: only the main scope's deploy changes it."""
+        if self.shares:
+            raise DeployError(
+                f"scope {self.scope!r} shares the stack of {self.owner!r}: deploy {self.owner!r}, which updates every scope on it"
+            )
+
+    @property
     def config_env(self) -> str:
-        return self.options.scope_option(self.scope, "config_env") or (
-            "prod" if self.scope == "prod" else "default"
+        return self.options.scope_option(self.owner, "config_env") or (
+            "prod" if self.owner == "prod" else "default"
         )
 
     @property
@@ -186,7 +226,7 @@ class Spec:
     def stack(self) -> str:
         """`ap-<org>--<app>--<scope>` for a connected account, whole, or the name a stack made before keeps — the repository's samconfig.toml never has to know the organization — else samconfig.toml's `stack_name`."""
         if self.connected:
-            return stack_name(self.connected.naming, self.scope or DEFAULT_SCOPE)
+            return stack_name(self.connected.naming, self.owner or DEFAULT_SCOPE)
 
         stack = self.params.get("stack_name")
 
