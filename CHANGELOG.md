@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.2.0 — 2026-12-12
+
+### Features
+- **deploy:** map each scope to a samconfig environment and a Stage value (#157) (#158)
+
 ## v3.1.0 — 2026-12-08
 
 ### Features
